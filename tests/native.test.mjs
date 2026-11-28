@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const cli = fileURLToPath(new URL('../cli.mjs', import.meta.url));
+
+function run(args, env = process.env) {
+  return spawnSync(process.execPath, [cli, 'native', ...args], {
+    env, encoding: 'utf8', maxBuffer: 1024 * 1024,
+  });
+
+  test('upstream failure leaves the destination free, and simultaneous creates have one winner', async t => {
+    const root = scratch(t);
+    const cache = join(root, 'unusable-cache');
+    const dest = join(root, 'racing-app');
+    writeFileSync(cache, 'not a directory');
+    const args = ['create', 'next', dest, '--json'];
+    const failed = run(args, { ...process.env, npm_config_cache: cache });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /failed/);
+    assert.equal(existsSync(dest), false);
+
+    const create = () => promisify(execFile)(process.execPath, [cli, 'native', ...args]);
+    const outcomes = await Promise.allSettled([create(), create()]);
+    assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
+    assert.match(outcomes.find(outcome => outcome.status === 'rejected').reason.stderr, /exists/i);
+    assert.ok(existsSync(join(dest, 'src/app/page.tsx')));
+  });
+}
+
+function scratch(t) {
+  const root = mkdtempSync(join(tmpdir(), 'native check '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test('lists four maintainers and produces a complete offline plan without reserving a directory', t => {
+  const root = scratch(t);
+  const list = run(['list', '--json']);
+  assert.equal(list.status, 0, list.stderr);
+  assert.deepEqual(JSON.parse(list.stdout).map(row => row.id), ['next', 'astro', 'nest', 'nuxt']);
+  for (const id of ['next', 'astro', 'nest', 'nuxt', 'nestjs', 'nextjs']) {
+    const dest = join(root, id + '-project');
+    const row = run(['plan', id, dest, '--json']);
+    assert.equal(row.status, 0, row.stderr);
+    const plan = JSON.parse(row.stdout);
+    assert.equal(plan.destination, dest);
+    assert.equal(plan.packageManager, 'npm');
+    assert.match(plan.generator, /@\d+\.\d+\.\d+$/);
+    assert.ok(plan.command.includes('--package=' + plan.generator));
+    assert.equal(plan.readme, 'README.md');
+    assert.equal(existsSync(dest), false);
+  }
+  assert.deepEqual(readdirSync(root), []);
+});
+
+test('refuses bad names, unsupported flags, existing files and dangling symlinks before starting a generator', t => {
+  const root = scratch(t);
+  writeFileSync(join(root, 'existing'), 'keep');
+  for (const args of [
+    ['create', 'astro', join(root, 'existing')],
+    ['create', 'unknown', join(root, 'new-app')],
+    ['plan', 'next', join(root, 'Invalid Name')],
+    ['plan', 'next', join(root, 'nul')],
+    ['create', 'nest', join(root, 'new-app'), '--unexpected'],
+    ['plan', 'next', join(root, 'new-app'), '--pm', 'bun'],
+    ['create', 'nuxt', join(root, 'missing', 'new-app')],
+  ]) assert.notEqual(run(args).status, 0, args.join(' '));
+  if (process.platform !== 'win32') {
+    symlinkSync(join(root, 'no-such-dir'), join(root, 'link'));
+    assert.match(run(['create', 'astro', join(root, 'link')]).stderr, /exists/i);
+  }
+  assert.equal(readFileSync(join(root, 'existing'), 'utf8'), 'keep');
+  assert.equal(existsSync(join(root, 'new-app')), false);
+});
+
+// Explicit network check: SCAFFOLD_NATIVE_E2E=1 node --test tests/native.test.mjs
+if (process.env.SCAFFOLD_NATIVE_E2E === '1') {
+  test('creates all four official starters and preserves their original files', t => {
+    const root = scratch(t);
+    const projects = { next: 'src/app/page.tsx', astro: 'src/pages/index.astro',
+      nest: 'src/main.ts', nuxt: 'app/app.vue' };
+    for (const [id, entry] of Object.entries(projects)) {
+      const dest = join(root, 'from-' + id);
+      const result = run(['create', id, dest, '--json']);
+      assert.equal(result.status, 0, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.ok(report.fileCount > 5);
+      assert.deepEqual(report.addedFiles, id === 'nest' ? ['.gitignore'] : []);
+      assert.ok(existsSync(join(dest, '.gitignore')));
+      assert.ok(existsSync(join(dest, entry)));
+      assert.ok(existsSync(join(dest, 'README.md')));
+      assert.equal(JSON.parse(readFileSync(join(dest, 'package.json'))).name, 'from-' + id);
+      for (const item of ['.git', 'node_modules', 'stackkit.json']) assert.equal(existsSync(join(dest, item)), false);
+      if (id === 'next') assert.deepEqual([...readFileSync(join(dest, 'src/app/favicon.ico')).subarray(0, 4)], [0, 0, 1, 0]);
+      assert.match(run(['create', id, dest]).stderr, /exists/i);
+    }
+  });
+
+  test('upstream failure leaves the destination free, and simultaneous creates have one winner', async t => {
+    const root = scratch(t);
+    const cache = join(root, 'unusable-cache');
+    const dest = join(root, 'racing-app');
+    writeFileSync(cache, 'not a directory');
+    const args = ['create', 'next', dest, '--json'];
+    const failed = run(args, { ...process.env, npm_config_cache: cache });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /failed/);
+    assert.equal(existsSync(dest), false);
+
+    const create = () => promisify(execFile)(process.execPath, [cli, 'native', ...args]);
+    const outcomes = await Promise.allSettled([create(), create()]);
+    assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
+    assert.match(outcomes.find(outcome => outcome.status === 'rejected').reason.stderr, /exists/i);
+    assert.ok(existsSync(join(dest, 'src/app/page.tsx')));
+  });
+}

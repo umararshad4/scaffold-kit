@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+
+test('the packed private CLI installs offline and generates projects outside its checkout', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'scaffold-kit-distribution-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, npm_config_cache: join(cwd, 'cache'), npm_config_offline: 'true',
+    npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false' };
+  function npm(args, directory = cwd) {
+    const command = process.env.npm_execpath;
+    // cmd.exe resolves npm.cmd on Windows. Shell arguments in that branch are
+    // fixed names or the internally generated package filename.
+    const viaNode = command?.endsWith('npm-cli.js');
+    const result = spawnSync(viaNode ? process.execPath : 'npm', viaNode ? [command, ...args] : args, {
+      cwd: directory, env, encoding: 'utf8', timeout: 30000, shell: !viaNode && process.platform === 'win32',
+    });
+    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+    return result.stdout;
+  }
+
+  // Set the output directory through npm's environment to support paths with spaces.
+  env.npm_config_pack_destination = cwd;
+  const [packed] = JSON.parse(npm(['pack', '--json', '--ignore-scripts'], root));
+  const paths = packed.files.map(file => file.path);
+  assert.ok(paths.includes('templates/workspace.mjs'));
+  assert.ok(paths.includes('docs/project-scaffolding-toolkit.md'));
+  assert.ok(paths.every(path => /^(?:cli\.mjs|README\.md|package\.json|(?:docs|scripts|src|templates|tests)\/.+)$/.test(path)));
+
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, scripts: { kit: 'scaffold-kit' } }));
+  npm(['install', '--offline', '--ignore-scripts', './' + packed.filename]);
+  const installed = JSON.parse(readFileSync(join(cwd, 'node_modules', packed.name, 'package.json')));
+  assert.equal(installed.private, true);
+  const exec = args => JSON.parse(npm(['run', '--silent', 'kit', '--', ...args, '--json']));
+  assert.deepEqual(exec(['native', 'list']).map(row => row.id).sort(), ['astro', 'nest', 'next', 'nuxt']);
+  const options = ['example', '--preset', 'python-web', '--architecture', 'microfrontend', '--sync', 'yjs'];
+  const plan = exec(['plan', ...options]);
+  assert.equal(existsSync(join(cwd, 'example')), false);
+  const generated = exec(['create', ...options]);
+  assert.deepEqual(generated.files, plan.files);
+  assert.equal(JSON.parse(readFileSync(join(cwd, 'example/stackkit.json'))).backend, 'fastapi');
+  assert.deepEqual(exec(['diff', 'example']), []);
+});
