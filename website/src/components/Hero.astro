@@ -1,0 +1,5 @@
+---
+import DefaultHero from '@astrojs/starlight/components/Hero.astro';
+import Home from './Home.astro';
+---
+{Astro.url.pathname === '/' ? <Home /> : <DefaultHero />}

@@ -1,57 +1,175 @@
-import { createInterface } from 'node:readline/promises';
-import { choices, validateName } from './catalog.mjs';
+import { basename, resolve } from 'node:path';
+import { choices, managers, presets, resolvePlan, validateName } from './catalog.mjs';
+import { BACK, CANCEL, openTerminal } from './terminal.mjs';
 
-export async function wizard({ askName, checkName }) {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('The wizard needs a terminal. Pass flags or --yes in scripts.');
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const controller = new AbortController();
-  rl.once('SIGINT', () => controller.abort());
-  async function pick(label, list, fallback) {
-    while (true) {
-      const display = list.map((item, i) => (i + 1) + '=' + item).join('  ');
-      const raw = (await rl.question(label + ' (' + display + ') [' + fallback + '] ', { signal: controller.signal })).trim();
-      if (!raw) return fallback;
-      const value = /^\d+$/.test(raw) ? list[Number(raw) - 1] : raw.toLowerCase();
-      if (list.includes(value)) return value;
-      console.log('Choose a listed number or name.');
-    }
-  }
-  try {
-    let name;
-    if (askName) {
-      while (true) {
-        const answer = (await rl.question('Project name [my-app] ', { signal: controller.signal })).trim() || 'my-app';
-        try { name = validateName(answer); checkName(name); break; }
-        catch (error) { console.log(error.message); }
+const fields = {
+  mode: 'Application', frontend: 'Web framework', backend: 'API framework', pm: 'Package manager',
+  architecture: 'Architecture', structure: 'Source layout', database: 'Database', orm: 'ORM',
+  style: 'Styling', sync: 'Browser sync', auth: 'API authentication', deploy: 'Deployment files', ci: 'GitHub Actions',
+};
+const names = {
+  frontend: 'Frontend', backend: 'API', fullstack: 'Full stack', none: 'None',
+  react: 'React', vue: 'Vue', svelte: 'Svelte', preact: 'Preact', solid: 'Solid', vanilla: 'Vanilla JavaScript',
+  fastify: 'Fastify', express: 'Express', hono: 'Hono', fastapi: 'FastAPI',
+  npm: 'npm', pnpm: 'pnpm', yarn: 'Yarn Modern', bun: 'Bun',
+  single: 'Single app', workspace: 'Workspace', microfrontend: 'Microfrontend',
+  feature: 'By feature', layered: 'By layer', css: 'Plain CSS', tailwind: 'Tailwind CSS',
+  sqlite: 'SQLite', postgres: 'PostgreSQL', drizzle: 'Drizzle', sqlalchemy: 'SQLAlchemy',
+  yjs: 'Yjs', bearer: 'Bearer token', docker: 'Docker Compose', render: 'Render', netlify: 'Netlify', true: 'Enabled', false: 'Off',
+};
+const hints = {
+  frontend: 'A client-rendered website with Vite.', backend: 'An HTTP API with a health endpoint.', fullstack: 'A web app and an API in one workspace.',
+  react: 'Build components with React and JSX.', vue: 'Use Vue single-file components.', svelte: 'Build reactive Svelte components.',
+  preact: 'Use a small JSX renderer.', solid: 'Use fine-grained reactive components.', vanilla: 'Use the browser DOM directly.',
+  fastify: 'A Node.js API with Fastify routes.', express: 'A Node.js API with Express middleware.', hono: 'A Hono app served by Node.js.',
+  fastapi: 'A Python API with FastAPI and uv.', single: 'Keep application code at the root.', workspace: 'Coordinate apps from one root command.',
+  microfrontend: 'Serve a web host and an independent remote.', feature: 'Keep related code together by feature.', layered: 'Group code by its role.',
+  sqlite: 'Store data in a local database file.', postgres: 'Connect to PostgreSQL with DATABASE_URL.',
+  drizzle: 'Generate a schema and an example query.', sqlalchemy: 'Generate a Python schema and an example query.',
+  css: 'Start with a shared stylesheet.', tailwind: 'Compile utility classes with the Vite plugin.',
+  yjs: 'Share a persisted list across tabs in one browser.', bearer: 'Protect a server route with a shared credential.',
+  docker: 'Generate containers and a Compose file.', render: 'Generate a Render API blueprint.', netlify: 'Generate static frontend deployment settings.',
+  true: 'Generate a workflow for this stack.', false: 'Skip the workflow.', none: 'Leave this integration out.',
+};
+const starters = [
+  { value: 'fullstack', label: 'Full stack', hint: 'React and Fastify in a shared workspace.' },
+  { value: 'web', label: 'Web app', hint: 'A standalone React frontend with Vite.' },
+  { value: 'api', label: 'API service', hint: 'A standalone Fastify API with health checks.' },
+  { value: 'python-web', label: 'Python full stack', hint: 'Vue, FastAPI and SQLite, with separate JS and Python locks.' },
+  { value: 'local-first', label: 'Local-first web', hint: 'A Svelte app that syncs a shared list between browser tabs.' },
+  { value: 'microfrontends', label: 'Microfrontends', hint: 'A React host and a separately served remote.' },
+  { value: 'custom', label: 'Custom stack', hint: 'Start from the full-stack defaults and choose each setting.' },
+];
+
+// Resolve in prerequisite order. After an upstream edit, keep every downstream choice
+// that the real catalog still accepts. The option being edited must itself be valid.
+export function editChoices(stack, field) {
+  const options = [];
+  for (const value of field === 'ci' ? [false, true] : choices[field]) {
+    const input = { name: stack.name };
+    let valid = true;
+    for (const key of Object.keys(fields)) {
+      const desired = key === field ? value : stack[key];
+      if (desired === undefined) continue;
+      const candidate = { ...input, [key]: desired };
+      try { resolvePlan(candidate); input[key] = desired; }
+      catch {
+        if (key === field) { valid = false; break; }
+        // An incompatible downstream preference falls back to the resolver's default.
       }
     }
-    const mode = await pick('What are you building?', choices.mode, 'fullstack');
-    const recipe = { mode, ...(name && { name }) };
-    if (mode !== 'backend') recipe.frontend = await pick('Web framework', choices.frontend.slice(0, -1), 'react');
-    if (mode !== 'frontend') recipe.backend = await pick('API framework', choices.backend.slice(0, -1), 'fastify');
-    const standalonePython = mode === 'backend' && recipe.backend === 'fastapi';
-    if (!standalonePython) recipe.pm = await pick('Package manager', choices.pm, 'npm');
-    if (await pick('Customize architecture, data, styling or delivery?', ['yes', 'no'], 'no') === 'no') return recipe;
-    const layouts = mode === 'fullstack' ? ['workspace', 'microfrontend'] : mode === 'backend' ? ['single', 'workspace'] : choices.architecture;
-    if (!standalonePython) recipe.architecture = await pick('Project layout', layouts, layouts[0]);
-    recipe.structure = await pick('Folder structure', choices.structure, 'feature');
-    if (mode !== 'backend') {
-      recipe.style = await pick('Styling', ['css', 'tailwind'], 'css');
-      recipe.sync = await pick('Browser sync', choices.sync, 'none');
+    if (valid) options.push({ value, label: names[value], hint: field === 'pm' ? names[value] + ' ' + managers[value].version : hints[value],
+      stack: resolvePlan(input).stack });
+  }
+  return options;
+}
+
+function overview(stack) {
+  const rows = [names[stack.mode]];
+  if (stack.frontend !== 'none') rows.push('Web        ' + names[stack.frontend] + ' / Vite');
+  if (stack.backend !== 'none') rows.push('API        ' + names[stack.backend]);
+  const tools = [stack.pm && names[stack.pm], stack.backend === 'fastapi' && 'uv'].filter(Boolean);
+  rows.push('Tools      ' + tools.join(' + '), 'Layout     ' + names[stack.architecture] + ' / ' + names[stack.structure]);
+  if (stack.database !== 'none') rows.push('Data       ' + [names[stack.database], stack.orm !== 'none' && names[stack.orm]].filter(Boolean).join(' / '));
+  if (stack.style === 'tailwind') rows.push('Styling    ' + names[stack.style]);
+  if (stack.sync !== 'none') rows.push('Sync       ' + names[stack.sync]);
+  if (stack.auth !== 'none') rows.push('Auth       ' + names[stack.auth]);
+  if (stack.deploy !== 'none') rows.push('Delivery   ' + names[stack.deploy]);
+  if (stack.ci) rows.push('CI         GitHub Actions');
+  return rows;
+}
+
+async function editStack(ui, stack) {
+  let selected = 'mode';
+  while (true) {
+    const available = Object.entries(fields).map(([key, label]) => ({ key, label, options: editChoices(stack, key) }))
+      .filter(field => field.options.length > 1);
+    const items = [
+      { value: 'review', label: 'Review project', hint: 'Inspect the files and confirm your settings.' },
+      ...available.map(({ key, label }) => ({ value: key, label: label.padEnd(17) + names[stack[key]],
+        hint: 'Choose ' + label.toLowerCase() + ' for ' + stack.name + '.' })),
+    ];
+    const key = await ui.select({ section: 'Configuration', title: 'Customize your stack', items, selected,
+      details: () => overview(stack), searchable: true });
+    if (key === BACK || key === 'review') return stack;
+    const { label, options } = available.find(field => field.key === key);
+    const choice = await ui.select({ section: 'Configuration / ' + stack.name, title: label,
+      items: options, selected: stack[key], details: value => {
+        const option = options.find(o => o.value === value);
+        return option ? overview(option.stack) : [];
+      } });
+    if (choice !== BACK) stack = options.find(o => o.value === choice).stack;
+    selected = key;
+  }
+}
+
+async function browseFiles(ui, { files, result }) {
+  const items = result.files.map(file => ({ value: file, label: file, hint: 'Enter to inspect the generated content.' }));
+  let selected;
+  while (true) {
+    selected = await ui.select({ section: 'Review / ' + result.stack.name, title: 'Generated files',
+      items, selected, searchable: true, details: file => file ? ['File preview', '', ...files[file].trimEnd().split('\n').slice(0, 10)] : [] });
+    if (selected === BACK) return;
+    await ui.read({ section: 'Files / ' + result.stack.name, title: selected, lines: files[selected].split('\n') });
+  }
+}
+
+export async function wizard({ destination, planning, install, checkName, prepare }) {
+  let step = 'starter';
+  let starter = 'fullstack';
+  let name = destination ? validateName(basename(resolve(destination))) : '';
+  let stack;
+  let reviewChoice = 'finish';
+  const ui = openTerminal({ title: planning ? 'Recipe planner' : 'Project builder' });
+  try {
+    while (true) {
+      if (step === 'starter') {
+        const value = await ui.select({ section: 'Start', title: 'Choose a starter', items: starters, selected: starter, searchable: true,
+          details: id => id ? overview(resolvePlan(presets[id] || {}).stack) : [] });
+        if (value === BACK) throw CANCEL;
+        starter = value;
+        stack = resolvePlan({ ...presets[starter], name: name || 'my-app' }).stack;
+        reviewChoice = 'finish';
+        step = destination ? (starter === 'custom' ? 'edit' : 'review') : 'name';
+      }
+      if (step === 'name') {
+        const answer = await ui.text({ section: 'Project', title: 'Name your project', initial: name, placeholder: 'my-app',
+          hint: 'Use lowercase letters, digits and hyphens. This becomes the directory name.',
+          validate: value => { validateName(value); checkName(value); } });
+        if (answer === BACK) { step = 'starter'; continue; }
+        name = answer;
+        stack = { ...stack, name };
+        step = starter === 'custom' ? 'edit' : 'review';
+      }
+      if (step === 'edit') {
+        stack = await editStack(ui, stack);
+        step = 'review';
+      }
+
+      const project = prepare(stack);
+      const { result } = project;
+      const actionLabel = planning ? 'Print plan' : install ? 'Create and install' : 'Create project';
+      const items = [
+        { value: 'finish', label: actionLabel, hint: planning ? 'Print the recipe and file list, then exit.' :
+          install ? 'Write the files, then install the selected dependencies.' : 'Write the reviewed files to the new directory.' },
+        { value: 'edit', label: 'Customize stack', hint: 'Change frameworks, layout, integrations or delivery.' },
+        { value: 'files', label: 'Browse ' + result.files.length + ' files', hint: 'Inspect the paths and their contents before continuing.' },
+        { value: 'recipe', label: 'Inspect recipe', hint: 'Read the full destination, recipe and run commands.' },
+      ];
+      if (!planning) items.push({ value: 'install', label: 'Install dependencies   ' + (install ? 'On' : 'Off'), hint: 'Toggle the package install after generation.' });
+      const choice = await ui.select({ section: 'Review / ' + stack.name, title: 'Review project', items, selected: reviewChoice,
+        details: () => [stack.name + '  ·  ' + result.files.length + ' files', result.directory, '', ...overview(stack).slice(1)] });
+      if (choice === BACK) { step = destination ? 'starter' : 'name'; continue; }
+      if (choice === 'finish') return { project, install };
+      if (choice === 'files') await browseFiles(ui, project);
+      if (choice === 'recipe') await ui.read({ section: 'Review / ' + stack.name, title: 'Recipe details',
+        lines: [result.directory, '', ...overview(stack), '', ...result.install, result.start, '', ...JSON.stringify(stack, null, 2).split('\n')] });
+      if (choice === 'install') install = !install;
+      step = choice === 'edit' ? 'edit' : 'review';
+      reviewChoice = choice === 'edit' ? 'finish' : choice;
     }
-    if (mode !== 'frontend') {
-      recipe.database = await pick('Database', choices.database, 'none');
-      const orm = recipe.backend === 'fastapi' && recipe.database !== 'none' ? 'sqlalchemy' : recipe.backend !== 'fastapi' && recipe.database === 'postgres' ? 'drizzle' : null;
-      if (orm) recipe.orm = await pick('Database mapping', ['none', orm], 'none');
-      recipe.auth = await pick('API authentication', choices.auth, 'none');
-    }
-    if (recipe.architecture !== 'microfrontend') {
-      const targets = ['none', 'docker'];
-      if (mode === 'frontend') targets.push('netlify');
-      if (mode === 'backend' && recipe.database !== 'sqlite') targets.push('render');
-      recipe.deploy = await pick('Deployment files', targets, 'none');
-    }
-    recipe.ci = await pick('Generate GitHub Actions checks?', ['yes', 'no'], 'no') === 'yes';
-    return recipe;
-  } finally { rl.close(); }
+  } catch (error) {
+    if (error === CANCEL) return null;
+    throw error;
+  } finally { ui.close(); }
 }

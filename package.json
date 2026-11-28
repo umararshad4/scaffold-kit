@@ -1,21 +1,28 @@
 {
   "name": "scaffold-kit-local",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Compose and verify frontend, backend, and full-stack starters locally.",
   "private": true,
+  "homepage": "https://scaffold-kit-docs.mumararshad4444.workers.dev/",
   "type": "module",
-  "engines": { "node": "^24.15.0 || >=26.0.0" },
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
   "files": [
     "cli.mjs",
     "src/*.mjs",
     "templates/",
     "docs/*.md",
     "scripts/*.mjs",
+    "scripts/check-wizard-pty.py",
     "tests/*.test.mjs"
   ],
-  "bin": { "scaffold-kit": "./cli.mjs" },
+  "bin": {
+    "scaffold-kit": "./cli.mjs"
+  },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "check:tui": "python3 scripts/check-wizard-pty.py",
     "check:catalog": "node scripts/check-catalog.mjs",
     "smoke": "node scripts/smoke.mjs"
   }

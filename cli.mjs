@@ -1,49 +1,58 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { catalogVersion, choices, managers, presets, resolvePlan } from './src/catalog.mjs';
 import { createDirectory, diagnose, differences, install, preflight, readConfig } from './src/disk.mjs';
 import { devCommand, installSteps } from './src/guide.mjs';
 import { render } from './src/project.mjs';
-import { wizard } from './src/wizard.mjs';
 
-const help = `Scaffold Kit    local project generator
+const help = `Scaffold Kit
 
-  node cli.mjs create [new-directory] [options]    Generate a project and its guide
-  node cli.mjs plan   [new-directory] [options]    Preview the recipe and every file
-  scaffold-kit upgrade [dir] [--apply] [--json]              Preview or apply a catalog upgrade
-  scaffold-kit add tailwind|sqlite [dir] [--apply] [--json]  Preview or apply a recipe addition
-  node cli.mjs list [--json]                       List choices and named presets
-  node cli.mjs install [directory]                 Install or retry from stackkit.json
-  node cli.mjs doctor  [directory] [--json]        Check local tools, dependencies and locks
-  node cli.mjs diff    [directory] [--json]        Compare recipe-owned files with this release
-  node cli.mjs native list                         Explore official upstream generators
-  node cli.mjs native plan|create <id> <new-dir>    Next, Nuxt, Astro or Nest with npm
+  scaffold-kit                         Open the builder or the current recipe workspace
+  scaffold-kit create [dir] [options]   Generate the project and its guide
+  scaffold-kit plan [dir] [options]     Preview the recipe and every generated file
+  scaffold-kit list [--json]            Explore the catalog and presets
 
-  --mode frontend|backend|fullstack    --frontend react|vue|svelte|preact|solid|vanilla|none
+Existing projects
+  manage [dir]                          Open the interactive project workspace
+  install [dir]                         Install or retry from stackkit.json
+  doctor [dir] [--json]                 Check tools, dependencies and lockfiles
+  diff [dir] [--json]                   Find changed or missing recipe files
+  add tailwind|sqlite [dir]             Preview an integration. Use --apply to write it.
+  upgrade [dir]                         Preview a catalog upgrade. Use --apply to write it.
+  Add --json to add or upgrade for machine-readable file diffs.
+
+Official starters
+  native list                           List upstream generators
+  native plan|create <id> <new-dir>      Use the Next.js, Nuxt, Astro or NestJS starter
+
+Recipe options for create and plan
+  --mode frontend|backend|fullstack     --frontend react|vue|svelte|preact|solid|vanilla|none
   --backend fastify|express|hono|fastapi|none      --pm npm|pnpm|yarn|bun
   --architecture single|workspace|microfrontend   --structure feature|layered
-  --package-manager is an alias for --pm; monorepo is an alias for workspace.
-  --style css|tailwind                 --database none|sqlite|postgres  (also --db)
-  --orm none|drizzle|sqlalchemy        --sync none|yjs       --auth none|bearer
-  --deploy none|docker|netlify|render  --ci / --no-ci        --preset <name>
-  --config <recipe.json>               --name <slug>         --json
-  --wizard (interactive)               --yes (defaults)      --install (create only)
+  --database none|sqlite|postgres       --orm none|drizzle|sqlalchemy
+  --style css|tailwind                  --sync none|yjs       --auth none|bearer
+  --deploy none|docker|netlify|render   --ci / --no-ci        --preset <name>
+  --config <recipe.json>                --name <slug>        --json
+  --wizard (interactive)                --yes (defaults)     --install (create only)
+  Aliases: --package-manager for --pm, --db for --database, monorepo for workspace.
 
 Examples
-  node cli.mjs create my-app
-  node cli.mjs plan portal --preset python-web --pm yarn --json
-  node cli.mjs create api --mode backend --backend hono --db postgres --orm drizzle --ci
+  scaffold-kit create my-app --wizard
+  scaffold-kit plan portal --preset python-web --pm yarn --json
+  scaffold-kit create api --mode backend --backend hono --db postgres --orm drizzle --ci
 
-create without flags opens a short wizard in a terminal. Flags or --yes use defaults.
-Planning and file generation run offline. Installation and native generators access upstream packages.`;
+Use arrows and Enter to choose, Left or Shift+Tab to go back, and Esc to cancel.
+Planning and file generation run offline. Installation and native generators fetch packages.`;
 const control = ['preset', 'config', 'json', 'yes', 'wizard', 'install'];
 const options = Object.fromEntries([...Object.keys(choices), 'name', 'preset', 'config', 'db', 'package-manager'].map(key => [key, { type: 'string' }]));
 for (const key of ['ci', 'json', 'yes', 'wizard', 'install']) options[key] = { type: 'boolean' };
 const pretty = value => JSON.stringify(value, null, 2);
 
 async function main(args) {
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  if (!args.length && tty) args = existsSync('stackkit.json') ? ['manage'] : ['create', '--wizard'];
   const [cmd, ...rest] = args;
   if (cmd === '--version' && !rest.length) {
     console.log(JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version);
@@ -55,6 +64,10 @@ async function main(args) {
     return;
   }
   if (!cmd || ['help', '--help', '-h'].includes(cmd) || rest.includes('--help')) { console.log(help); return; }
+  if (cmd === 'manage') {
+    const { manageCommand } = await import('./src/manage.mjs');
+    return manageCommand(rest);
+  }
   if (cmd === 'add' || cmd === 'upgrade') {
     const { addCommand } = await import('./src/add.mjs');
     return addCommand(rest, cmd === 'upgrade');
@@ -107,23 +120,37 @@ async function main(args) {
   const chosen = positionals[0] ?? explicit.name ?? base.name;
   const checkName = name => { if (cmd === 'create') preflight(resolve(name)); };
   if (interactive && chosen) checkName(chosen);
-  const input = { ...presets[values.preset], ...base,
-    ...(interactive ? await wizard({ askName: !chosen, checkName }) : {}), ...explicit };
-  const dir = resolve(positionals[0] ?? input.name ?? 'my-app');
-  const p = resolvePlan({ ...input, name: input.name ?? basename(dir) });
-  const files = render(p);
-  const result = { stack: p.stack, directory: dir, files: Object.keys(files).sort(), install: installSteps(p), start: devCommand(p) };
+  function prepare(input) {
+    const dir = resolve(positionals[0] ?? input.name ?? 'my-app');
+    const p = resolvePlan({ ...input, name: input.name ?? basename(dir) });
+    const files = render(p);
+    const result = { stack: p.stack, directory: dir, files: Object.keys(files).sort(), install: installSteps(p), start: devCommand(p) };
+    return { dir, p, files, result };
+  }
+
+  let project;
+  let installRequested = Boolean(values.install);
+  if (interactive) {
+    const { wizard } = await import('./src/wizard.mjs');
+    const selection = await wizard({ destination: chosen, planning: cmd === 'plan', install: installRequested, checkName, prepare });
+    if (!selection) { console.error('Cancelled.'); process.exitCode = 130; return; }
+    project = selection.project;
+    installRequested = selection.install;
+  } else {
+    project = prepare({ ...presets[values.preset], ...base, ...explicit });
+  }
+  const { dir, p, files, result } = project;
   if (cmd === 'plan') {
     console.log(values.json ? pretty(result) :
       [p.name + ' · ' + p.mode + ' · ' + p.architecture, pretty(p.stack), '', ...result.files, '', 'Install: ' + result.install.join(' then '), 'Start: ' + result.start].join('\n'));
     return;
   }
   createDirectory(dir, files);
-  if (values.install) result.start = devCommand(p, install(p, dir));
+  if (installRequested) result.start = devCommand(p, install(p, dir));
   if (values.json) console.log(pretty(result));
   else {
     const lines = ['Created ' + dir + ' (' + result.files.length + ' files).', 'Open ' + join(dir, 'README.md') + '.', '', 'From the project directory:'];
-    if (!values.install) lines.push(...result.install);
+    if (!installRequested) lines.push(...result.install);
     lines.push(result.start);
     console.log(lines.join('\n'));
   }

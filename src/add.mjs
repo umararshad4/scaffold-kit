@@ -25,8 +25,10 @@ function inspect(root, file) {
   return bytes.toString();
 }
 
-function baseline(root) {
-  const saved = JSON.parse(inspect(root, 'stackkit.json'));
+export function readProjectPlan(root) {
+  const contents = inspect(root, 'stackkit.json');
+  if (contents === null) throw Error('No stackkit.json in ' + root + '. Choose a recipe-generated project.');
+  const saved = JSON.parse(contents);
   const plan = resolvePlan(saved);
   if (!isDeepStrictEqual(saved, plan.stack)) throw Error('Expected a complete versioned stackkit.json from Scaffold Kit.');
   return plan;
@@ -44,6 +46,16 @@ function git(scratch, args, statuses) {
   const r = spawnSync('git', args, { cwd: scratch, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (!statuses.includes(r.status)) throw Error(r.error?.message || r.stderr.trim() || 'Overlapping edits. Reconcile this file and preview again.');
   return r.stdout;
+}
+
+function filePatch(scratch, file, current, desired) {
+  const dir = mkdtempSync(join(scratch, 'patch-'));
+  for (const [side, body] of [['a', current], ['b', desired]]) {
+    const path = join(dir, side, file);
+    mkdirSync(dirname(path), { recursive: true });
+    if (body !== null) writeFileSync(path, body);
+  }
+  return git(dir, ['diff', '--no-index', '--no-prefix', '--no-color', '--no-ext-diff', '--no-textconv', '--', 'a', 'b'], [0, 1]);
 }
 
 // Apply only dependency additions belonging to this recipe. Preserve custom scripts and dependency pins.
@@ -82,11 +94,11 @@ function propose(root, id, scratch, base, pending) {
       if (expected && before !== expected.before) throw Error('File changed during an interrupted add. Restore its reviewed contents to resume.');
       if (current === desired) continue;
       let body = desired;
-      writeFileSync(join(scratch, 'local'), current ?? '');
       if (current !== old) {
         if (old === null || current === null) throw Error(old === null ? 'Destination already exists.' : 'Recipe-owned file was removed.');
         if (basename(file) === 'package.json') body = mergePackage(old, current, desired);
         else {
+          writeFileSync(join(scratch, 'local'), current);
           writeFileSync(join(scratch, 'base'), old);
           writeFileSync(join(scratch, 'recipe'), desired);
           body = git(scratch, ['merge-file', '-p', 'local', 'base', 'recipe'], [0]);
@@ -95,8 +107,7 @@ function propose(root, id, scratch, base, pending) {
       if (body === current) continue;
       const after = hash(body);
       if (expected && after !== expected.after) throw Error('Cannot reproduce the pending edit.');
-      writeFileSync(join(scratch, 'result'), body);
-      const diff = git(scratch, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--', 'local', 'result'], [0, 1]);
+      const diff = filePatch(scratch, file, current, body);
       changes.push({ file, before, after, diff, body });
     } catch (error) { conflicts.push({ file, reason: error.message }); }
   }
@@ -142,7 +153,9 @@ function createJournal(path) {
   return openJournal(path, false);
 }
 
-function run(root, id, apply, scratch) {
+const fingerprints = changes => changes.map(({ file, before, after }) => ({ file, before, after }));
+
+function run(root, id, apply, scratch, reviewed) {
   const path = join(root, stateFile);
   for (const suffix of ['', '-journal', '-wal', '-shm']) {
     const s = stat(path + suffix);
@@ -159,13 +172,17 @@ function run(root, id, apply, scratch) {
       if (row) return JSON.parse(row.record);
     };
     function plan() {
-      const saved = baseline(root);
+      const saved = readProjectPlan(root);
       const pending = readPending();
       if (pending && pending.id !== id) throw Error('Resume the interrupted operation first: scaffold-kit ' + (pending.id === 'catalog-upgrade' ? 'upgrade' : 'add ' + pending.id));
       const base = pending ? resolvePlan(pending.stack) : saved;
       if (pending && ![base.stack, target(base, id).stack].some(s => isDeepStrictEqual(s, saved.stack)))
         throw Error('Manifest changed since the interrupted add.');
-      return { ...propose(root, id, scratch, base, pending), base, pending };
+      const proposed = propose(root, id, scratch, base, pending);
+      if (reviewed && (reviewed.integration !== id || reviewed.conflicts.length || proposed.conflicts.length ||
+        !isDeepStrictEqual(fingerprints(proposed.changes), fingerprints(reviewed.changes))))
+        throw Error('The project changed since your preview. Review the current changes before applying.');
+      return { ...proposed, base, pending };
     }
     let p = plan();
     if (apply && !p.conflicts.length && (p.changes.length || p.pending)) {
@@ -173,7 +190,7 @@ function run(root, id, apply, scratch) {
       db.exec('BEGIN IMMEDIATE');
       p = plan();
       if (!p.conflicts.length && !p.pending && p.changes.length) {
-        const record = { id, stack: p.base.stack, changes: p.changes.map(({ file, before, after }) => ({ file, before, after })) };
+        const record = { id, stack: p.base.stack, changes: fingerprints(p.changes) };
         db.prepare('INSERT INTO receipts(record,complete) VALUES(?,0)').run(JSON.stringify(record));
       }
       db.exec('COMMIT');
@@ -186,9 +203,15 @@ function run(root, id, apply, scratch) {
       }
       db.exec('COMMIT');
     }
-    return { integration: id, applied: apply && !p.conflicts.length,
+    return { integration: id, applied: apply && !p.conflicts.length, ...(p.pending && !apply && { interrupted: true }),
       changes: p.changes.map(({ body, ...change }) => change), conflicts: p.conflicts };
   } finally { db?.close(); }
+}
+
+export function recipeChange(dir, id, { apply = false, reviewed } = {}) {
+  const scratch = mkdtempSync(join(tmpdir(), 'scaffold-kit-plan-'));
+  try { return run(realpathSync(dir), id, apply, scratch, reviewed); }
+  finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
 export function addCommand(args, upgrade = false) {
@@ -196,18 +219,16 @@ export function addCommand(args, upgrade = false) {
     options: { apply: { type: 'boolean' }, json: { type: 'boolean' } } });
   if (upgrade && positionals.length > 1) throw Error('Usage: scaffold-kit upgrade [directory] [--apply] [--json]');
   if (!upgrade && (!['tailwind', 'sqlite'].includes(positionals[0]) || positionals.length > 2)) throw Error('Usage: scaffold-kit add tailwind|sqlite [directory] [--apply] [--json]');
-  const scratch = mkdtempSync(join(tmpdir(), 'scaffold-kit-plan-'));
-  try {
-    const dir = positionals[upgrade ? 0 : 1] ?? '.';
-    const result = run(realpathSync(dir), upgrade ? 'catalog-upgrade' : positionals[0], values.apply, scratch);
-    if (values.json) console.log(JSON.stringify(result, null, 2));
-    else {
-      for (const c of result.changes) console.log(c.file + '\n' + c.diff.trimEnd());
-      for (const c of result.conflicts) console.error('Conflict in ' + c.file + ': ' + c.reason);
-      if (!result.conflicts.length) console.log(!result.changes.length ? 'Already configured.' : result.applied
-        ? 'Applied. Review README.md.' + (result.integration === 'tailwind' ? ' Run your selected package manager install to update its lockfile.' : '')
-        : 'Preview only. Repeat with --apply to write these changes.');
-    }
-    if (result.conflicts.length) process.exitCode = 1;
-  } finally { rmSync(scratch, { recursive: true, force: true }); }
+  const dir = positionals[upgrade ? 0 : 1] ?? '.';
+  const result = recipeChange(dir, upgrade ? 'catalog-upgrade' : positionals[0], { apply: values.apply });
+  if (values.json) console.log(JSON.stringify(result, null, 2));
+  else {
+    for (const c of result.changes) console.log(c.file + '\n' + c.diff.trimEnd());
+    for (const c of result.conflicts) console.error('Conflict in ' + c.file + ': ' + c.reason);
+    if (!result.conflicts.length) console.log(result.interrupted ? 'Interrupted operation. Repeat with --apply to resume.' :
+      !result.changes.length ? 'Already configured.' : result.applied
+      ? 'Applied. Review README.md.' + (result.integration === 'tailwind' ? ' Run your selected package manager install to update its lockfile.' : '')
+      : 'Preview only. Repeat with --apply to write these changes.');
+  }
+  if (result.conflicts.length) process.exitCode = 1;
 }

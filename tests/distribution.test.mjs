@@ -27,10 +27,11 @@ test('the packed private CLI installs offline and generates projects outside its
 
   // Set the output directory through npm's environment to support paths with spaces.
   env.npm_config_pack_destination = cwd;
-  const [packed] = JSON.parse(npm(['pack', '--json', '--ignore-scripts'], root));
+  // npm 12 keys the pack report by package name. Earlier releases return an array.
+  const [packed] = Object.values(JSON.parse(npm(['pack', '--json', '--ignore-scripts'], root)));
   const paths = packed.files.map(file => file.path);
-  assert.ok(paths.includes('templates/workspace.mjs'));
-  assert.ok(paths.includes('docs/project-scaffolding-toolkit.md'));
+  for (const required of ['templates/workspace.mjs', 'docs/project-scaffolding-toolkit.md', 'src/terminal.mjs',
+    'src/manage.mjs', 'scripts/check-wizard-pty.py']) assert.ok(paths.includes(required), required);
   assert.ok(paths.every(path => /^(?:cli\.mjs|README\.md|package\.json|(?:docs|scripts|src|templates|tests)\/.+)$/.test(path)));
 
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, scripts: { kit: 'scaffold-kit' } }));

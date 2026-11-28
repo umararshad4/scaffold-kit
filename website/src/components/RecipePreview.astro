@@ -1,0 +1,71 @@
+---
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+const examples = [
+  { preset: 'fullstack', label: 'Full stack', stack: 'React + Fastify', paths: ['apps/web/', 'apps/api/', 'stackkit.json'], notes: ['frontend', 'backend', 'recipe'] },
+  { preset: 'web', label: 'Frontend', stack: 'React + Vite', paths: ['index.html', 'src/', 'stackkit.json'], notes: ['entry', 'frontend', 'recipe'] },
+  { preset: 'api', label: 'Backend', stack: 'Fastify', paths: ['src/', 'tests/', 'stackkit.json'], notes: ['backend', 'HTTP tests', 'recipe'] },
+].map((example) => {
+  // Run the shipped resolver during the static build so each preview follows the current catalog.
+  const plan = JSON.parse(execFileSync(process.execPath, [
+    resolve('../cli.mjs'), 'plan', 'atlas', '--preset', example.preset, '--json',
+  ], { encoding: 'utf8' }));
+  for (const path of example.paths) {
+    if (!plan.files.some((file: string) => path.endsWith('/') ? file.startsWith(path) : file === path)) {
+      throw Error('Documentation preview is out of date: ' + path);
+    }
+  }
+  return { ...example, fileCount: plan.files.length, start: plan.start };
+});
+---
+<section class="preview" aria-label="Explore recipe previews">
+  <div class="preview-bar"><span class="shell-icon" aria-hidden="true">›_</span><span>Recipe preview</span></div>
+  <fieldset class="selectors">
+    <legend class="sr-only">Preview a preset</legend>
+    {examples.map((example, index) => (
+      <label>
+        <input class="sr-only" type="radio" name="example" value={example.preset} checked={index === 0} />
+        <span>{example.label}</span>
+      </label>
+    ))}
+  </fieldset>
+  {examples.map((example) => (
+    <div class={'panel ' + example.preset}>
+      <div class="command"><span aria-hidden="true">$ </span><code>scaffold-kit plan atlas <em>--preset {example.preset}</em></code></div>
+      <div class="tree">
+        <div class="folder">atlas/</div>
+        {example.paths.map((path, i) => (
+          <div class="branch"><b aria-hidden="true">{i === 2 ? '└─' : '├─'}</b><span>{path}</span><small>{example.notes[i]}</small></div>
+        ))}
+      </div>
+      <div class="result"><span>{example.stack}</span><span>{example.fileCount} files planned</span></div>
+    </div>
+  ))}
+</section>
+<style>
+  .preview { background: #13241d; border: 1px solid #253e30; color: #e0f0de; border-radius: .9rem; box-shadow: 0 13px 30px -24px #20392ba0; overflow: hidden; min-width: 0; }
+  .preview-bar { padding: .85rem 1.35rem; border-bottom: 1px solid #35483c; display: flex; gap: .65rem; align-items: center; font: 550 .84rem/1.4 Geist, sans-serif; color: #dfebdf; background: #192c22; }
+  .shell-icon { color: #b8e9bc; font: 650 1rem/1 var(--sl-font-system-mono); }
+  .selectors { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; margin: 1.15rem 1.35rem 0; padding: .2rem; border: 1px solid #3c5143; border-radius: .43rem; width: fit-content; max-width: calc(100% - 2.7rem); }
+  label { position: relative; cursor: pointer; }
+  label span { display: block; padding: .25rem .7rem; color: #aec2b4; border-radius: .22rem; font: 560 .8rem/1.5 Geist, sans-serif; }
+  label:hover span { color: #f1faf1; }
+  label input:checked + span { background: #d2edce; color: #173824; }
+  label input:focus-visible + span { outline: 2px solid white; outline-offset: 2px; }
+  .panel { padding: 1.15rem 1.4rem 0; font: 400 .87rem/1.7 var(--sl-font-system-mono); }
+  .preview:not(:has(input[value='fullstack']:checked)) .fullstack,
+  .preview:not(:has(input[value='web']:checked)) .web,
+  .preview:not(:has(input[value='api']:checked)) .api { display: none; }
+  .command { overflow-wrap: anywhere; line-height: 1.6; }
+  .command > span { color: #98bbaa; }
+  code { font: inherit; color: #f1f7ee; }
+  em { font-style: normal; color: #b2debd; }
+  .tree { margin: 1rem 0 1.05rem; }
+  .folder { color: #a2dab0; font-weight: 650; }
+  .branch { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr) auto; }
+  .branch b { font-weight: 400; color: #789984; }
+  .branch small { color: #a0b7a7; font-size: .73rem; align-self: center; }
+  .result { border-top: 1px solid #3a4f40; margin-inline: -1.4rem; padding: .65rem 1.4rem; display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .75rem; color: #bacbbb; }
+  @media(max-width: 23rem) { .selectors { gap: 0; } label span { padding: .3rem .45rem; } .branch small { display: none; } }
+</style>

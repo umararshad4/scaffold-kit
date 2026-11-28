@@ -1,0 +1,37 @@
+{
+  "package": "scaffold-kit-local@0.1.0",
+  "archive": "scaffold-kit-local-0.1.0.tgz",
+  "sha256": "6f8a051cce5afc09dcb57ff0a3135e011f952d114b78494cce377d1aa499435b",
+  "catalogVersion": "2026-11-29.2",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "node": "v26.13.1",
+  "checks": {
+    "SCAFFOLD_NATIVE_E2E=1 npm test": [
+      "ℹ tests 46",
+      "ℹ suites 0",
+      "ℹ pass 46",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 19944.861667"
+    ],
+    "npm run check:catalog": {
+      "rendered": 44072,
+      "byMode": {
+        "frontend": 2688,
+        "backend": 2216,
+        "fullstack": 39168
+      }
+    },
+    "npm run smoke": [
+      "PASS npm 12.2.3 · react + fastify · day-two Tailwind + SQLite and custom route · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "PASS pnpm 12.23.0 · svelte + hono · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "PASS yarn 4.19.0 · vue + fastapi · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "PASS bun 1.4.5 · solid + express · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal"
+    ],
+    "archiveInstall": "Offline global install into disposable prefix and empty cache, version, fullstack create, Tailwind and SQLite apply, clean diff, empty repeat."
+  },
+  "scope": "Local runtime. Day-two build and HTTP coverage on npm React/Fastify. Native adapters exercised through upstream generation. Hosted targets and other operating systems were not tested for this artifact."
+}
