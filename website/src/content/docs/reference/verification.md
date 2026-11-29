@@ -10,7 +10,7 @@ A rendered file, a successful install, and a working HTTP request answer differe
 Compare the archive’s SHA-256 hash with the matching `dist/verification.json` record:
 
 ```sh
-shasum -a 256 dist/scaffold-kit-local-0.3.0.tgz
+shasum -a 256 dist/scaffold-kit-local-0.4.0.tgz
 ```
 
 On Linux, use `sha256sum`. The CLI package version identifies the executable. The `catalogVersion` in a generated `stackkit.json` identifies the recipe logic used to create the project.
@@ -31,9 +31,15 @@ On Linux, use `sha256sum`. The CLI package version identifies the executable. Th
 
 Smoke and native generation checks need the selected tools and network access or a populated cache. Smoke uses disposable projects and covers frozen installs, production builds, generated API tests, and requests through the dev proxy. Structural coverage includes many more combinations than the runtime fixtures. The React browser check requires Playwright Core and Chromium. Set `SCAFFOLD_PLAYWRIGHT` to the absolute path of an installed `playwright-core/index.mjs` and `SCAFFOLD_CHROME` to a local Chromium executable when using an existing browser installation.
 
+## Version 0.4.0 onboarding
+
+From the repository root, run `npm run check:tui` to drive the builder in a real Unix terminal. It creates a React/Hono project using Bun and pnpm, creates a standalone Python API, and previews all five upstream generators.
+
+From `website/`, run `npm run build` for category and link coverage. On macOS or Linux, `npm run check:installer` checks access failures, checksum rejection, a clean install and a repeat install with an isolated npm prefix. Use `npm run check:browser` with Chromium and Playwright Core for copy, search, filtering, keyboard, and mobile layout checks.
+
 ## Version 0.3.0 evidence
 
-The release record in `dist/verification.json` identifies the archive and the environments exercised. Hono on Bun ran locally with all four JavaScript managers. The macOS fixtures checked the built server over HTTP. A Linux arm64 Docker Compose fixture exercised Bun, SQLite readiness and the protected route. A disposable PostgreSQL service exercised the Bun driver and the Drizzle initializer.
+The historical record in `dist/verification-0.3.0.json` identifies the archive and the environments exercised. Hono on Bun ran locally with all four JavaScript managers. The macOS fixtures checked the built server over HTTP. A Linux arm64 Docker Compose fixture exercised Bun, SQLite readiness and the protected route. A disposable PostgreSQL service exercised the Bun driver and the Drizzle initializer.
 
 Review generated workflows and run them in your chosen GitHub repository to verify hosted release permissions. A local Cloudflare Worker preview exercises the bundled TanStack Start application. A deployed Worker needs a separate request to its live URL.
 

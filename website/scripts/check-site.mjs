@@ -36,3 +36,24 @@ assert.ok(targets.has('/guides/quickstart/') && targets.has('/reference/commands
 assert.ok(read('guides/quickstart/index.html').includes(manifest.name + '-' + manifest.version + '.tgz'), 'Install guide must reference the current CLI archive.');
 assert.ok(existsSync(join(output, 'pagefind/pagefind.js')), 'Missing production search index.');
 console.log('Verified ' + pages.length + ' pages, ' + checked + ' internal links/assets, release install path and search bundle.');
+
+const { directory } = await import('../../src/directory.mjs');
+const { choices } = await import('../../src/catalog.mjs');
+const rows = directory.flatMap(group => group.rows);
+for (const [key, values] of Object.entries(choices)) {
+  assert.deepEqual(rows.find(row => row.id === key)?.options.map(o => o.value), values, 'Catalog coverage for ' + key);
+}
+for (const target of ['index.html', 'reference/catalog/index.html']) {
+  const html = read(target);
+  for (const row of rows) {
+    const match = html.match(new RegExp('data-row="' + row.id + '"[^>]*>(.*?)</dd>', 's'));
+    assert.ok(match, target + ' missing ' + row.id);
+    for (const { value } of row.options) assert.ok(match[1].includes('data-value="' + value + '"'), row.id + '/' + value);
+  }
+}
+const installer = read('install.cjs');
+assert.equal(installer, readFileSync(new URL('../public/install.cjs', import.meta.url), 'utf8'));
+for (const target of ['index.html', 'guides/quickstart/index.html']) {
+  for (const curl of ['curl', 'curl.exe']) assert.ok(read(target).includes(curl + ' -fsSL ' + manifest.homepage + 'install.cjs | node'), target);
+}
+console.log('Verified the installer, both copy commands and ' + rows.length + ' capability rows across ' + directory.length + ' categories.');

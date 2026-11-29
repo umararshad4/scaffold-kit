@@ -1,26 +1,19 @@
 # Scaffold Kit
 
-Create a frontend, API or full-stack project from the terminal. Choose React routing and components, select an API runtime, and preview the files before writing them. Existing repositories can adopt a GitHub release workflow independently.
+Create a web app, an API or a full-stack workspace. Pick frameworks, runtimes and libraries in the terminal, review the files, then generate a project you own.
 
-[Documentation](https://scaffold-kit-docs.mumararshad4444.workers.dev/) · [Recipe catalog](website/src/content/docs/reference/catalog.md) · [CLI guide](website/src/content/docs/reference/commands.md)
-
-## Get started
-
-From this checkout, use Node.js 24.15+ in the 24.x series or Node.js 26+.
+## Install and open the builder
 
 ```sh
-npm install --global --offline ./dist/scaffold-kit-local-0.3.0.tgz
-cd ..
-scaffold-kit
+curl -fsSL https://scaffold-kit-docs.mumararshad4444.workers.dev/install.cjs | node
 ```
 
-## Try a recipe
+Use `curl.exe` on Windows. Requires Node.js 24.15+ on 24.x or 26+, npm, and `gh` signed in with access to this private repository. The installer verifies the release checksum. Run `scaffold-kit` to return to the builder.
 
 ```sh
+scaffold-kit list
 scaffold-kit plan portal --preset web --router tanstack-router --ui shadcn-base
 scaffold-kit create portal --preset web --router tanstack-router --ui shadcn-base
-scaffold-kit preset save team-web.json portal
-scaffold-kit release portal
 ```
 
-The release command previews its patch. Repeat with `--apply` to write the files. To run from source, use `node cli.mjs` in this checkout.
+[Stack catalog](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/catalog/) · [Install guide](https://scaffold-kit-docs.mumararshad4444.workers.dev/guides/quickstart/) · [CLI reference](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/commands/)

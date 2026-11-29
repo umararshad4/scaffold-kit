@@ -1,4 +1,5 @@
 ---
+import cli from '../../../package.json';
 import Search from '@astrojs/starlight/components/Search.astro';
 import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
 ---
@@ -7,9 +8,9 @@ import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
     <img src="/mark.png" alt="" width="33" height="33" />
     <span>Scaffold Kit</span>
   </a>
-  <span class="doc-label">Docs</span>
+  <span class="doc-label">Docs</span><a class="release" href="/reference/verification/">v{cli.version}</a>
   <nav aria-label="Documentation shortcuts">
-    <a href="/guides/quickstart/">Guides</a>
+    <a href="/reference/catalog/">Stack catalog</a>
     <a href="/reference/commands/">CLI reference</a>
   </nav>
   <div class="tools"><Search /><div class="theme"><ThemeSelect /></div></div>
@@ -21,6 +22,8 @@ import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
   .brand { gap: .62rem; flex-shrink: 0; font: 760 1.29rem/1 'Bricolage', sans-serif; letter-spacing: -.048em; color: var(--sl-color-white); text-decoration: none; }
   .brand img { width: 2.1rem; height: 2.1rem; }
   .doc-label { color: var(--sl-color-gray-3); border-left: 1px solid var(--line); padding-left: .95rem; }
+  .release { color: var(--sl-color-gray-3); font: .75rem var(--sl-font-system-mono); text-decoration: none; }
+  .release:hover { text-decoration: underline; }
   nav { gap: 1.65rem; margin-left: auto; }
   nav a { font-size: .9rem; font-weight: 550; color: var(--sl-color-gray-2); text-decoration: none; }
   nav a:hover { color: var(--link); text-decoration: underline; text-underline-offset: .3em; }
@@ -36,7 +39,7 @@ import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
   }
   @media (max-width: 34rem) {
     .topbar { gap: .55rem; }
-    .doc-label { display: none; }
+    .doc-label, .release { display: none; }
     .tools { gap: .2rem; }
   }
 </style>

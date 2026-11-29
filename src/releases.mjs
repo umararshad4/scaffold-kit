@@ -18,7 +18,7 @@ const assetList = '.github/scaffold-release-assets.txt';
 const publishPath = (target) => '.github/workflows/scaffold-publish-' + target + '.yml';
 const changesetConfig = '.changeset/config.json';
 const policies = ['tags', 'release-please', 'changesets'];
-const publications = ['npm', 'pypi', 'container'];
+export const publicationTargets = ['npm', 'pypi', 'container'];
 const template = (name) => readFileSync(new URL('../templates/releases/' + name, import.meta.url), 'utf8');
 const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
 const hash = (text) => createHash('sha256').update(text).digest('hex');
@@ -163,11 +163,11 @@ function proposed(root, options) {
   if (!policies.includes(policy)) throw Error('Choose release policy tags, release-please or changesets.');
   if (options.assets && policy !== 'tags') throw Error('Asset lists require the tags policy.');
   if (options.baseBranch && policy !== 'changesets') throw Error('--base-branch applies to changesets.');
-  const savedTargets = publications.filter((target) =>
+  const savedTargets = publicationTargets.filter((target) =>
     inspect(root, publishPath(target))?.startsWith('# Scaffold Kit publication: ' + target + '\n'),
   );
   const publish = [...new Set([...savedTargets, ...(options.publish ?? [])])].sort();
-  if (publish.some((p) => !publications.includes(p)))
+  if (publish.some((p) => !publicationTargets.includes(p)))
     throw Error('Choose publication target npm, pypi or container.');
 
   const pkgBody = inspect(root, 'package.json');

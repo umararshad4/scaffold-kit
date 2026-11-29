@@ -1,0 +1,36 @@
+---
+title: Terminal builder
+description: Pick a framework, customize its stack and review the files from your terminal.
+---
+import RecipePreview from '../../../components/RecipePreview.astro';
+
+The installer opens the builder. Run `scaffold-kit` in a parent directory to return to it later.
+
+| Starting choice | What happens |
+| --- | --- |
+| **Build a custom stack** | Pick a project type, frontend, backend and compatible tooling. React offers routing and component libraries. Hono offers Node.js or Bun. |
+| **Use a starter preset** | Start from one of [six working recipes](/guides/presets/) and jump to review. A saved personal default also appears on the start screen. |
+| **Use an official starter** | Choose Next.js, Astro, NestJS, Nuxt or TanStack Start. Review the upstream generator before creation. |
+| **Browse the catalog** | Explore every category and its compatibility notes before choosing a project. |
+
+## Make your selections
+
+Choose a new directory name. The custom flow asks about the parts you can change. On **Customize your stack**, open a category for styling, database, ORM, authentication, layout, deployment or release setup. Choose **Review project** when your stack is ready.
+
+![The real builder showing all five React component profiles, with the shadcn Radix option highlighted next to a React, Hono and Bun project summary.](../../../assets/terminal-builder.png)
+
+Use the arrow keys to move, **Enter** to select, **Left** or **Shift+Tab** to go back and **/** to filter searchable menus. **Esc** clears a search or cancels the builder. A plain terminal with `TERM=dumb` uses numbered prompts.
+
+## Review the files
+
+Open **Browse files** for a source preview. **Inspect recipe** shows the resolved settings and exact install and start commands. Enable **Install dependencies** to install after generation. **Create project** writes the reviewed files.
+
+To try the entire builder without creating files:
+
+```sh
+scaffold-kit plan sample --wizard
+```
+
+<RecipePreview />
+
+From a generated directory, `scaffold-kit` opens the [project workspace](/guides/maintenance/) for maintenance and drift checks.

@@ -62,6 +62,8 @@ function describe(id) {
   return { id, title, generator, entry, docs, ...(template ? { template } : {}) };
 }
 
+export const nativeStarters = Object.keys(adapters).map(describe);
+
 export function nativePlan(id, destination, ui = 'none') {
   const directory = resolve(destination);
   const name = basename(directory);
@@ -230,7 +232,7 @@ export async function nativeCommand(argv) {
   if (values.install && action !== 'create') throw Error('--install requires native create.');
   if (action === 'list' && positionals.length === 1) {
     if (values.ui !== undefined) throw Error('--ui requires a TanStack Start project.');
-    const rows = Object.keys(adapters).map(describe);
+    const rows = nativeStarters;
     console.log(values.json ? JSON.stringify(rows, null, 2) : rows.map(row => row.id + '  ' + row.title + '  ' + row.generator).join('\n'));
     return;
   }

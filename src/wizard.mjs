@@ -1,28 +1,11 @@
 import { basename, resolve } from 'node:path';
 import { choices, managers, presets, resolvePlan, validateName } from './catalog.mjs';
-import { nativePlan } from './native.mjs';
+import { nativePlan, nativeStarters } from './native.mjs';
 import { personalPreset } from './presets.mjs';
 import { BACK, CANCEL, openTerminal } from './terminal.mjs';
 
-const fields = {
-  mode: 'Application', frontend: 'Web framework', backend: 'API framework', pm: 'Package manager',
-  runtime: 'API runtime', ui: 'UI components', router: 'Router', language: 'Web language',
-  architecture: 'Architecture', structure: 'Source layout', database: 'Database', orm: 'ORM',
-  style: 'Styling', sync: 'Browser sync', auth: 'API authentication', deploy: 'Deployment files', ci: 'GitHub Actions', release: 'Release policy',
-};
-const names = {
-  frontend: 'Frontend', backend: 'API', fullstack: 'Full stack', none: 'None',
-  react: 'React', vue: 'Vue', svelte: 'Svelte', preact: 'Preact', solid: 'Solid', vanilla: 'Vanilla JavaScript',
-  tags: 'Tagged GitHub Releases', 'release-please': 'Release Please', changesets: 'Changesets',
-  node: 'Node.js', typescript: 'TypeScript', javascript: 'JavaScript', 'tanstack-router': 'TanStack Router', 'react-router': 'React Router',
-  'shadcn-base': 'shadcn/ui (Base UI)', 'shadcn-radix': 'shadcn/ui (Radix)', 'base-ui': 'Base UI', radix: 'Radix Primitives',
-  fastify: 'Fastify', express: 'Express', hono: 'Hono', fastapi: 'FastAPI',
-  npm: 'npm', pnpm: 'pnpm', yarn: 'Yarn Modern', bun: 'Bun',
-  single: 'Single app', workspace: 'Workspace', microfrontend: 'Microfrontend',
-  feature: 'By feature', layered: 'By layer', css: 'Plain CSS', tailwind: 'Tailwind CSS',
-  sqlite: 'SQLite', postgres: 'PostgreSQL', drizzle: 'Drizzle', sqlalchemy: 'SQLAlchemy',
-  yjs: 'Yjs', bearer: 'Bearer token', docker: 'Docker Compose', render: 'Render', netlify: 'Netlify', true: 'Enabled', false: 'Off',
-};
+import { directory, directoryLines, fields, names, starterPresets } from './directory.mjs';
+
 const hints = {
   frontend: 'A client-rendered website with Vite.', backend: 'An HTTP API with a health endpoint.', fullstack: 'A web app and an API in one workspace.',
   react: 'Build components with React and JSX.', vue: 'Use Vue single-file components.', svelte: 'Build reactive Svelte components.',
@@ -33,21 +16,18 @@ const hints = {
   sqlite: 'Store data in a local database file.', postgres: 'Connect to PostgreSQL with DATABASE_URL.',
   drizzle: 'Generate a schema and an example query.', sqlalchemy: 'Generate a Python schema and an example query.',
   css: 'Start with a shared stylesheet.', tailwind: 'Compile utility classes with the Vite plugin.',
+  node: 'Run the JavaScript API with Node.js.', bun: 'Run the Hono API with Bun.',
+  typescript: 'Type-check React components at build time.', javascript: 'Write React in JavaScript and JSX.',
+  'react-router': 'Add client-side routes with React Router.', 'tanstack-router': 'Add typed routes with TanStack Router.',
+  'base-ui': 'Compose accessible components with Base UI.', radix: 'Use accessible Radix Primitives.',
+  'shadcn-base': 'Own the Tailwind component source with Base UI primitives.',
+  'shadcn-radix': 'Own the Tailwind component source with Radix primitives.',
+  tags: 'Attach checked assets to a tagged GitHub Release.', 'release-please': 'Generate automated version and changelog PRs.',
+  changesets: 'Version JavaScript packages from committed changesets.',
   yjs: 'Share a persisted list across tabs in one browser.', bearer: 'Protect a server route with a shared credential.',
   docker: 'Generate containers and a Compose file.', render: 'Generate a Render API blueprint.', netlify: 'Generate static frontend deployment settings.',
   true: 'Generate a workflow for this stack.', false: 'Skip the workflow.', none: 'Leave this integration out.',
 };
-const starters = [
-  { value: 'fullstack', label: 'Full stack', hint: 'React and Fastify in a shared workspace.' },
-  { value: 'web', label: 'Web app', hint: 'A standalone React frontend with Vite.' },
-  { value: 'api', label: 'API service', hint: 'A standalone Fastify API with health checks.' },
-  { value: 'python-web', label: 'Python full stack', hint: 'Vue, FastAPI and SQLite, with separate JS and Python locks.' },
-  { value: 'local-first', label: 'Local-first web', hint: 'A Svelte app that syncs a shared list between browser tabs.' },
-  { value: 'microfrontends', label: 'Microfrontends', hint: 'A React host and a separately served remote.' },
-  { value: 'tanstack-start', label: 'TanStack Start', hint: 'React, TypeScript and server functions with a local Workers preview.' },
-  { value: 'custom', label: 'Custom stack', hint: 'Start from the full-stack defaults and choose each setting.' },
-];
-
 // Resolve in prerequisite order. After an upstream edit, keep every downstream choice
 // that the real catalog still accepts. The option being edited must itself be valid.
 export function editChoices(stack, field) {
@@ -74,14 +54,13 @@ export function editChoices(stack, field) {
 function overview(stack) {
   const rows = [names[stack.mode]];
   if (stack.frontend !== 'none') rows.push('Web        ' + names[stack.frontend] + ' / Vite');
-  if (stack.backend !== 'none') rows.push('API        ' + names[stack.backend]);
+  if (stack.backend !== 'none') rows.push('API        ' + [names[stack.backend], stack.backend === 'fastapi' ? 'Python' : names[stack.runtime]].filter(Boolean).join(' / '));
   const tools = [stack.pm && names[stack.pm], stack.backend === 'fastapi' && 'uv'].filter(Boolean);
   rows.push('Tools      ' + tools.join(' + '), 'Layout     ' + names[stack.architecture] + ' / ' + names[stack.structure]);
   if (stack.database !== 'none') rows.push('Data       ' + [names[stack.database], stack.orm !== 'none' && names[stack.orm]].filter(Boolean).join(' / '));
   if (stack.language === 'typescript') rows.push('Language   TypeScript');
   if (stack.router && stack.router !== 'none') rows.push('Router     ' + names[stack.router]);
   if (stack.ui && stack.ui !== 'none') rows.push('Components ' + names[stack.ui]);
-  if (stack.runtime) rows.push('Runtime    ' + names[stack.runtime]);
   if (stack.style === 'tailwind') rows.push('Styling    ' + names[stack.style]);
   if (stack.sync !== 'none') rows.push('Sync       ' + names[stack.sync]);
   if (stack.auth !== 'none') rows.push('Auth       ' + names[stack.auth]);
@@ -91,27 +70,110 @@ function overview(stack) {
   return rows;
 }
 
+const coreFields = ['mode', 'frontend', 'backend', 'runtime', 'pm', 'router', 'ui'];
+
+async function guideStack(ui, stack) {
+  let index = 0;
+  const visited = [];
+  while (index < coreFields.length) {
+    const key = coreFields[index];
+    const options = editChoices(stack, key);
+    if (options.length < 2) { index++; continue; }
+    const choice = await ui.select({ section: 'Build / ' + stack.name, title: fields[key],
+      items: options, selected: stack[key], searchable: true,
+      details: value => ['Your project', '', ...overview(options.find(o => o.value === value).stack)] });
+    if (choice === BACK) {
+      if (!visited.length) return BACK;
+      index = visited.pop();
+      continue;
+    }
+    stack = options.find(o => o.value === choice).stack;
+    visited.push(index);
+    index++;
+  }
+  return stack;
+}
+
 async function editStack(ui, stack) {
-  let selected = 'mode';
+  let groupId = 'review';
   while (true) {
-    const available = Object.entries(fields).map(([key, label]) => ({ key, label, options: editChoices(stack, key) }))
-      .filter(field => field.options.length > 1);
-    const items = [
-      { value: 'review', label: 'Review project', hint: 'Inspect the files and confirm your settings.' },
-      ...available.map(({ key, label }) => ({ value: key, label: label.padEnd(17) + names[stack[key]],
-        hint: 'Choose ' + label.toLowerCase() + ' for ' + stack.name + '.' })),
-    ];
-    const key = await ui.select({ section: 'Configuration', title: 'Customize your stack', items, selected,
-      details: () => overview(stack), searchable: true });
-    if (key === BACK || key === 'review') return stack;
-    const { label, options } = available.find(field => field.key === key);
-    const choice = await ui.select({ section: 'Configuration / ' + stack.name, title: label,
-      items: options, selected: stack[key], details: value => {
-        const option = options.find(o => o.value === value);
-        return option ? overview(option.stack) : [];
-      } });
-    if (choice !== BACK) stack = options.find(o => o.value === choice).stack;
-    selected = key;
+    const groups = directory.map(group => ({ ...group, settings: group.rows
+      .filter(row => Object.hasOwn(fields, row.id) && editChoices(stack, row.id).length > 1) }))
+      .filter(group => group.settings.length);
+    const items = [{ value: 'review', label: 'Review project', hint: 'See the files and confirm your project.' },
+      ...groups.map(group => ({ value: group.id, label: group.title,
+        hint: group.settings.map(row => row.label).join(' · '),
+        keywords: group.settings.flatMap(row => [row.label, ...row.options.map(o => o.value + ' ' + o.label)]).join(' ') }))];
+    groupId = await ui.select({ section: 'Customize / ' + stack.name, title: 'Customize your stack', selected: groupId,
+      items, searchable: true, details: id => id === 'review' ? overview(stack) : groups.find(g => g.id === id).settings
+        .map(row => row.label + '   ' + names[stack[row.id]]) });
+    if (groupId === BACK || groupId === 'review') return stack;
+    let setting;
+    while (true) {
+      // A setting can unlock another one in this group, e.g. PostgreSQL enables Drizzle.
+      const group = directory.find(g => g.id === groupId);
+      const rows = group.rows.filter(row => Object.hasOwn(fields, row.id) && editChoices(stack, row.id).length > 1);
+      if (!rows.length) break;
+      setting = await ui.select({ section: 'Customize / ' + group.title, title: 'Choose a setting', selected: setting,
+        items: [...rows.map(row => ({ value: row.id, label: row.label.padEnd(18) + names[stack[row.id]], hint: row.note })),
+          { value: 'done', label: 'Back to categories' }],
+        details: id => id === 'done' ? [] : editChoices(stack, id).map(o => o.label) });
+      if (setting === BACK || setting === 'done') break;
+      const options = editChoices(stack, setting);
+      const choice = await ui.select({ section: group.title + ' / ' + stack.name, title: fields[setting], items: options,
+        selected: stack[setting], searchable: true, details: value => overview(options.find(o => o.value === value).stack) });
+      if (choice !== BACK) stack = options.find(o => o.value === choice).stack;
+    }
+  }
+}
+
+async function browseDirectory(ui) {
+  let selected;
+  while (true) {
+    selected = await ui.select({ section: 'Catalog', title: 'Browse by category', selected, searchable: true,
+      items: directory.map(group => ({ value: group.id, label: group.title, hint: group.rows.map(row => row.label).join(' · '),
+        keywords: group.rows.flatMap(row => [row.label, ...row.options.map(o => o.value + ' ' + o.label)]).join(' ') })),
+      details: id => directory.find(g => g.id === id).rows.map(row => row.label) });
+    if (selected === BACK) return;
+    const group = directory.find(g => g.id === selected);
+    await ui.read({ section: 'Catalog', title: group.title, lines: directoryLines(group) });
+  }
+}
+
+async function chooseStarter(ui, personal, previous) {
+  const first = [
+    { value: 'custom', label: 'Build a custom stack', hint: 'Choose your frameworks, runtime and libraries.' },
+    { value: 'presets', label: 'Use a starter preset', hint: 'Start with a working recipe and customize what you need.' },
+    { value: 'native', label: 'Use an official starter', hint: 'Run a pinned first-party framework generator with npm.' },
+    { value: 'catalog', label: 'Browse the catalog', hint: 'See every supported option and its requirements.' },
+  ];
+  if (personal) first.unshift({ value: 'personal', label: 'Personal default', hint: 'Use your saved recipe.' });
+  const previews = {
+    custom: ['Choose your stack', '', ...directory.slice(0, 3).flatMap(g => [g.rows[0].label,
+      '  ' + g.rows[0].options.filter(o => o.value !== 'none').map(o => o.label).join(' · ')]),
+      '  Python with FastAPI', '', 'Review files before writing.'],
+    presets: starterPresets.map(o => o.label), native: nativeStarters.map(o => o.title.split(' · ')[0]),
+    catalog: directory.map(g => g.title), personal: personal ? overview(resolvePlan(personal).stack) : [],
+  };
+  let selected = previous?.startsWith('native:') ? 'native' : Object.hasOwn(presets, previous) ? 'presets' :
+    previous || first[0].value;
+  while (true) {
+    selected = await ui.select({ section: 'Start', title: 'Start a project', items: first, selected, searchable: true,
+      details: id => previews[id] });
+    if (selected === BACK) throw CANCEL;
+    if (selected === 'catalog') { await browseDirectory(ui); continue; }
+    if (selected === 'native') {
+      const id = await ui.select({ section: 'Official starters', title: 'Choose a framework', searchable: true,
+        selected: previous?.split(':')[1], items: nativeStarters.map(({ id, title, generator }) =>
+          ({ value: id, label: title.split(' · ')[0], hint: title.split(' · ')[1] + ' · ' + generator })),
+        details: id => { const s = nativeStarters.find(o => o.id === id); return [s.title, '', s.generator, s.entry, '', 'Installed with npm']; } });
+      if (id !== BACK) return 'native:' + id;
+    } else if (selected === 'presets') {
+      const id = await ui.select({ section: 'Starter presets', title: 'Choose a preset', searchable: true,
+        selected: Object.hasOwn(presets, previous) ? previous : 'fullstack', items: starterPresets,
+        details: id => overview(resolvePlan(presets[id]).stack) });
+      if (id !== BACK) return id;
+    } else return selected;
   }
 }
 
@@ -130,8 +192,7 @@ export async function wizard({ destination, planning, install, checkName, prepar
   let step = 'starter';
   const personal = personalPreset();
   const recipes = personal ? { ...presets, personal } : presets;
-  const menu = personal ? [{ value: 'personal', label: 'Personal default', hint: 'Use your saved stack.' }, ...starters] : starters;
-  let starter = personal ? 'personal' : 'fullstack';
+  let starter;
   let name = destination ? validateName(basename(resolve(destination))) : '';
   let stack;
   let reviewChoice = 'finish';
@@ -139,13 +200,10 @@ export async function wizard({ destination, planning, install, checkName, prepar
   try {
     while (true) {
       if (step === 'starter') {
-        const value = await ui.select({ section: 'Start', title: 'Choose a starter', items: menu, selected: starter, searchable: true,
-          details: id => id === 'tanstack-start' ? ['Official TanStack starter', 'React with server rendering', 'npm · Cloudflare Workers'] : id ? overview(resolvePlan(recipes[id] || {}).stack) : [] });
-        if (value === BACK) throw CANCEL;
-        starter = value;
+        starter = await chooseStarter(ui, personal, starter);
         stack = resolvePlan({ ...recipes[starter], name: name || 'my-app' }).stack;
         reviewChoice = 'finish';
-        step = destination ? (starter === 'custom' ? 'edit' : 'review') : 'name';
+        step = destination ? (starter === 'custom' ? 'guided' : 'review') : 'name';
       }
       if (step === 'name') {
         const answer = await ui.text({ section: 'Project', title: 'Name your project', initial: name, placeholder: 'my-app',
@@ -154,19 +212,39 @@ export async function wizard({ destination, planning, install, checkName, prepar
         if (answer === BACK) { step = 'starter'; continue; }
         name = answer;
         stack = { ...stack, name };
-        step = starter === 'custom' ? 'edit' : 'review';
+        step = starter === 'custom' ? 'guided' : 'review';
       }
-      if (starter === 'tanstack-start') {
-        const component = await ui.select({ section: 'TanStack Start', title: 'UI components',
-          items: choices.ui.map(value => ({value, label:names[value]})), selected: 'none' });
-        if (component === BACK) { step = 'starter'; continue; }
-        const native = nativePlan(starter, destination || name, component);
-        const confirm = await ui.select({ section: 'TanStack Start', title: 'Review official starter',
-          items: [{ value:'finish', label: planning ? 'Print plan' : install ? 'Create and install' : 'Create project' },
-            { value:'back', label:'Back to starters' }], selected:'finish',
-          details: () => [native.destination, names[component], 'Generator: ' + native.generator, native.command.join(' '), ...native.nextSteps] });
-        if (confirm !== 'finish') { step = 'starter'; continue; }
-        return { native, install };
+      if (starter.startsWith('native:')) {
+        const id = starter.slice('native:'.length);
+        let component = 'none';
+        if (id === 'tanstack-start') {
+          component = await ui.select({ section: 'TanStack Start', title: 'UI components',
+            items: choices.ui.map(value => ({ value, label: names[value] })), selected: component });
+          if (component === BACK) { step = 'starter'; continue; }
+        }
+        const native = nativePlan(id, destination || name, component);
+        while (true) {
+          const items = [{ value: 'finish', label: planning ? 'Print plan' : install ? 'Create and install' : 'Create project' },
+            { value: 'command', label: 'Inspect generator', hint: 'Read the upstream command and destination.' }];
+          if (!planning) items.push({ value: 'install', label: 'Install dependencies   ' + (install ? 'On' : 'Off'),
+            hint: 'Install with npm after running the generator.' });
+          items.push({ value: 'back', label: 'Back to starters' });
+          const action = await ui.select({ section: native.title, title: 'Review official starter', items, selected: 'finish',
+            details: () => [native.destination, native.generator, '', ...native.nextSteps] });
+          if (action === 'finish') return { native, install };
+          if (action === 'install') install = !install;
+          else if (action === 'command') await ui.read({ section: native.title, title: 'Generator command',
+            lines: [native.destination, '', native.command.join(' '), '', native.docs] });
+          else break;
+        }
+        step = 'starter';
+        continue;
+      }
+      if (step === 'guided') {
+        const guided = await guideStack(ui, stack);
+        if (guided === BACK) { step = destination ? 'starter' : 'name'; continue; }
+        stack = guided;
+        step = 'edit';
       }
       if (step === 'edit') {
         stack = await editStack(ui, stack);

@@ -1,76 +1,20 @@
 ---
 import { Icon } from '@astrojs/starlight/components';
-import RecipePreview from './RecipePreview.astro';
-import cli from '../../../package.json';
-
-const guides = [
-  { title: 'Use the builder', copy: 'Choose a preset, inspect the file plan, and create your project.', path: '/guides/builder/', icon: 'window' },
-  { title: 'Choose your stack', copy: 'Compare frameworks, layouts, databases, and package managers.', path: '/guides/presets/', icon: 'puzzle' },
-  { title: 'Maintain a project', copy: 'Add Tailwind or SQLite, review diffs, and recover an interrupted change.', path: '/guides/maintenance/', icon: 'code-branch' },
-] as const;
+import InstallCommand from './InstallCommand.astro';
+import StackDirectory from './StackDirectory.astro';
 ---
-<section class="intro" aria-labelledby="_top">
-  <div class="lede">
-    <a class="version" href="/reference/verification/">CLI v{cli.version}</a>
-    <h1 id="_top">Scaffold your<br /><span>next project.</span></h1>
-    <p>Choose a frontend, an API, or both. Preview the files, build your app, and keep its recipe for the next change.</p>
-    <div class="actions"><a class="primary" href="/guides/quickstart/"><Icon name="download" size="1.05rem" />Install the CLI</a><a class="secondary" href="/reference/commands/">CLI reference</a></div>
-  </div>
-  <div class="sample"><RecipePreview /></div>
-</section>
-<section class="guide-section" aria-labelledby="explore">
-  <h2 id="explore">Explore the guides</h2>
-  <div class="guides">
-    {guides.map((g) => <a href={g.path}>
-      <Icon name={g.icon} size="1.55rem" />
-      <h3>{g.title}</h3><p>{g.copy}</p>
-    </a>)}
-  </div>
-</section>
-<footer class="home-foot">
-  <span>Scaffold Kit documentation</span>
-  <a href="/reference/catalog/">Recipe catalog</a>
-  <a href="/guides/delivery/">Build and deploy</a>
-</footer>
-
+<p class="intro">Choose a frontend, an API, or both. Review the stack in your terminal before creating any files.</p>
+<InstallCommand />
+<nav class="next not-content" aria-label="Getting started guides">
+  <a href="/guides/builder/">Walk through the builder <Icon name="right-arrow" size="1rem" /></a>
+  <a href="/guides/quickstart/">Install options</a>
+</nav>
+<h2 id="supported-stacks">Supported stacks</h2>
+<StackDirectory />
 <style>
-  .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .94fr); align-items: center; gap: clamp(2rem, 6vw, 6rem); padding-block: clamp(3.1rem, 6vw, 6rem); }
-  .lede { min-width: 0; }
-  .version { font: 550 .79rem/1.6 var(--sl-font-system-mono); color: var(--stamp); text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: .15rem; }
-  .version:hover { border-color: currentColor; }
-  h1 { margin: 1.1rem 0 1.3rem; color: var(--sl-color-white); font: 720 clamp(3.85rem, 6vw, 6rem)/.94 Bricolage, var(--sl-font); letter-spacing: -.045em; }
-  h1 span { color: var(--link); }
-  .lede p { color: var(--sl-color-gray-2); max-width: 30rem; font-size: clamp(1.05rem,1.45vw,1.23rem); line-height: 1.55; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: 1.8rem; }
-  .actions a { display: inline-flex; gap: .5rem; align-items: center; padding: .64rem 1.15rem; border-radius: .4rem; font-size: .92rem; font-weight: 600; text-decoration: none; min-height: 2.8rem; }
-  .primary { color: var(--accent-button-text); background: var(--accent-button); border: 1px solid var(--accent-button); }
-  .secondary { color: var(--sl-color-white); border: 1px solid var(--line); }
-  .actions a:hover, .guides a:hover { box-shadow: inset 0 0 0 1px currentColor; }
-  .sample { position: relative; isolation: isolate; padding: clamp(.75rem,2vw,1.3rem); }
-  .sample::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(var(--sl-color-gray-5) .85px, transparent 1px); background-size: 10px 10px; }
-  .guide-section { border-top: 1px solid var(--line); padding-block: 2rem; }
-  .guide-section h2 { font-size: clamp(1.8rem,3vw,2.4rem); line-height: 1.15; margin-bottom: 1.4rem; }
-  .guides { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
-  .guides a { display: block; padding: 1.45rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); text-decoration: none; color: var(--sl-color-white); }
-  .guides a:hover { border-color: var(--link); }
-  .guides a > :global(svg) { color: var(--link); }
-  .guides h3 { font-size: 1.32rem; line-height: 1.2; margin: .9rem 0 .45rem; }
-  .guides p { max-width: 24rem; font-size: .97rem; line-height: 1.54; color: var(--sl-color-gray-2); }
-  .home-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.75rem; padding: 1.5rem 0 1rem; border-top: 1px solid var(--line); color: var(--sl-color-gray-3); font-size: .88rem; }
-  .home-foot span { margin-right: auto; }
-  .home-foot a { color: var(--link); text-underline-offset: .18em; }
-  @media (max-width: 52rem) {
-    .intro { grid-template-columns: 1fr; gap: 1.6rem; padding-block: 2.7rem 2rem; }
-    h1 { font-size: clamp(3.5rem,9.7vw,5.4rem); }
-    .sample { max-width: 39rem; padding: .7rem; }
-    .guides { gap: .7rem; }
-    .guides a { padding: 1rem; }
-  }
-  @media (max-width: 38rem) {
-    .guides { grid-template-columns: 1fr; }
-    .guides a { display: grid; grid-template-columns: 1.7rem 1fr; gap: 0 1rem; }
-    .guides h3 { margin: 0 0 .35rem; }
-    .guides p { grid-column: 2; }
-    .home-foot span { flex-basis: 100%; }
-  }
+  .intro { max-width: 48rem; margin: 0 0 1.05rem; color: var(--sl-color-gray-2); font-size: 1.07rem; line-height: 1.55; }
+  .next { display: flex; flex-wrap: wrap; gap: .65rem 1.2rem; align-items: center; margin-top: .65rem; }
+  .next a { display: inline-flex; align-items: center; gap: .4rem; color: var(--link); font-size: .86rem; font-weight: 580; padding: .2rem 0; text-decoration: none; }
+  .next a:hover { text-decoration: underline; }
+  h2 { font-size: 1.8rem; line-height: 1.2; margin: 1.65rem 0 .8rem; }
 </style>

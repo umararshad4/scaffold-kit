@@ -19,7 +19,7 @@ const examples = [
   return { ...example, fileCount: plan.files.length, start: plan.start };
 });
 ---
-<section class="preview" aria-label="Explore recipe previews">
+<section class="preview not-content" aria-label="Explore recipe previews">
   <div class="preview-bar"><span class="shell-icon" aria-hidden="true">›_</span><span>Recipe preview</span></div>
   <fieldset class="selectors">
     <legend class="sr-only">Preview a preset</legend>
@@ -59,7 +59,7 @@ const examples = [
   .preview:not(:has(input[value='api']:checked)) .api { display: none; }
   .command { overflow-wrap: anywhere; line-height: 1.6; }
   .command > span { color: #98bbaa; }
-  code { font: inherit; color: #f1f7ee; }
+  code { font: inherit; color: #f1f7ee; background: transparent; padding: 0; }
   em { font-style: normal; color: #b2debd; }
   .tree { margin: 1rem 0 1.05rem; }
   .folder { color: #a2dab0; font-weight: 650; }

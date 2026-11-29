@@ -1,0 +1,24 @@
+---
+title: Stack catalog
+description: Find every supported option, CLI flag and compatibility rule by category.
+tableOfContents: false
+---
+import StackDirectory from '../../../components/StackDirectory.astro';
+
+Search by name or flag. Use `scaffold-kit list` to read this catalog offline, or `scaffold-kit list --json` for the underlying values. Check a combination with `scaffold-kit plan my-app`.
+
+<StackDirectory reference />
+
+The CLI also accepts `--package-manager` for `--pm`, `--db` for `--database`, and `--architecture monorepo` for a workspace.
+
+## Locks and installs
+
+| Tool | Lockfile | Reinstall |
+| --- | --- | --- |
+| npm | `package-lock.json` | `npm ci` |
+| pnpm | `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
+| Yarn Modern | `yarn.lock` | `yarn install --immutable` |
+| Bun | `bun.lock` | `bun install --frozen-lockfile` |
+| uv | `uv.lock` | `uv sync --locked` |
+
+Run the exact command in your generated README to use the project's pinned manager.

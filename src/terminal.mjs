@@ -119,7 +119,10 @@ export function openTerminal({ title, input = process.stdin, output = process.st
     const tall = height >= 16;
     const header = [];
     if (height >= 8) {
-      header.push(line('▰  Scaffold Kit   /   ' + title, paint.accent));
+      const brand = '▰  Scaffold Kit';
+      const section = shorten(title, Math.max(0, inner - brand.length - 3));
+      const spacing = ' '.repeat(Math.max(1, inner - brand.length - section.length));
+      header.push(inner >= 32 ? gap + paint.accent(brand) + spacing + paint.quiet(section) : line(brand, paint.accent));
       if (tall) header.push(line('─'.repeat(inner), paint.quiet));
     }
     if (height >= 10) header.push(line(spec.section || '', paint.quiet));
@@ -281,7 +284,7 @@ export function openTerminal({ title, input = process.stdin, output = process.st
           else if (!key.ctrl && !key.meta && text && clean(text) === text) state.search += text;
           else return;
           const query = state.search.toLowerCase();
-          state.options = spec.items.filter(o => o.label.toLowerCase().includes(query));
+          state.options = spec.items.filter(o => (o.value + ' ' + o.label + ' ' + (o.keywords ?? '')).toLowerCase().includes(query));
           state.index = state.offset = 0;
         } else return;
         draw();

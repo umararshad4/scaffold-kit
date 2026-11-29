@@ -1,56 +1,56 @@
 {
-  "package": "scaffold-kit-local@0.3.0",
-  "archive": "scaffold-kit-local-0.3.0.tgz",
-  "sha256": "d8d4fb22d6eca99ea869d2a58aaa6ba4dc29011220a89f0453e04c9525c746c9",
-  "bytes": 110795,
-  "files": 84,
+  "package": "scaffold-kit-local@0.4.0",
+  "archive": "scaffold-kit-local-0.4.0.tgz",
+  "sha256": "c2bba44b9daf8ba2fe9dc712f12ec7954ff0152034422bb51b52006b21e14435",
+  "files": 85,
+  "bytes": 114474,
   "catalogVersion": "2026-11-29.3",
-  "verifiedAt": "2026-11-29T00:27:34.046688+00:00",
+  "verifiedAt": "2026-11-29T12:32:36.276823+00:00",
   "platform": "Darwin arm64",
   "node": "v26.13.1",
   "checks": {
-    "SCAFFOLD_NATIVE_E2E=1 SCAFFOLD_BUN_E2E=1 SCAFFOLD_RELEASE_E2E=1 corepack npm@12.2.3 test": {
-      "passCount": 77,
-      "fail": 0,
-      "skipped": 0
+    "tests": {
+      "passed": 77,
+      "failed": 0,
+      "skipped": 0,
+      "enabled": [
+        "native generation",
+        "Bun runtime",
+        "release setup"
+      ]
     },
     "catalog": {
       "baseline": 44072,
-      "expanded": 480
+      "expanded": 480,
+      "directoryCategories": 8,
+      "directoryRows": 26
     },
-    "priorCatalogReplay": {
-      "recipes": 384,
-      "byteIdenticalFiles": 10800
-    },
-    "fullstackSmoke": [
-      "npm 12.2.3 \u00b7 react + fastify \u00b7 day-two Tailwind + SQLite and custom route \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
-      "pnpm 12.23.0 \u00b7 svelte + hono \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
-      "yarn 4.19.0 \u00b7 vue + fastapi \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
-      "bun 1.4.5 \u00b7 solid + express \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal"
-    ],
-    "viteReactChrome": [
-      "none none",
-      "react-router base-ui",
-      "tanstack-router radix",
-      "react-router shadcn-base",
-      "tanstack-router shadcn-radix"
-    ],
-    "tanstackStartWorkerPreviewChrome": [
-      "TanStack Start none",
-      "TanStack Start base-ui",
-      "TanStack Start radix",
-      "TanStack Start shadcn-base",
-      "TanStack Start shadcn-radix"
-    ],
-    "bunRuntime": "Four package managers, frozen installs, built HTTP server and SQLite readiness. Local PostgreSQL and Drizzle. Linux arm64 Docker Compose with bearer authentication.",
-    "releases": "Six workflow variants checked with actionlint. Tag asset checksum exercised with a recording gh client. Tested Changesets versioning and frozen reinstalls in private workspaces; replay and conflicts exercised on existing repositories.",
-    "terminal": "Creation, native plan, project review, preview/apply, stale-patch refusal, release setup and repeat.",
-    "archive": "Offline installation from this archive on macOS arm64 with an empty cache and Linux arm64 with networking disabled. Generated projects and checked clean diff and release setup replay.",
-    "docs": "11 pages, 449 internal links/assets, search and install path validated."
+    "releaseArchive": "Compared every packed file with its checkout source.",
+    "terminal": "Real PTY creation of a React/Hono/Bun/pnpm/shadcn stack and a FastAPI/SQLite API. All five official starters planned. Checked review, cancellation, resize, plain mode and project maintenance.",
+    "installer": "Release fixtures exercised auth failure, corrupt, missing and duplicate digests, offline installation and retry. Piped bootstrap handed off to a real terminal and generated a clean Vue/pnpm project on macOS. An unprivileged Linux arm64 container installed the release archive into a user prefix with its system prefix read-only.",
+    "docs": {
+      "pages": 11,
+      "internalLinksAndAssets": 481,
+      "browserWidths": [
+        320,
+        390,
+        768,
+        1024,
+        1440
+      ],
+      "flows": [
+        "platform selection and clipboard",
+        "category filter and reset",
+        "guide navigation",
+        "Pagefind search",
+        "mobile navigation",
+        "dark mode"
+      ],
+      "accessibility": "Six Chromium/axe WCAG A/AA scans with zero reported violations."
+    }
   },
   "limits": [
-    "GitHub-hosted workflow execution, live release download and registry publication were not exercised.",
-    "TanStack Start ran on a local Workers preview.",
-    "Windows terminal and new profiles outside Chromium were not exercised."
+    "Windows-native installation and terminal behavior have not been exercised.",
+    "Hosted release workflows and registry publication are outside these local checks."
   ]
 }

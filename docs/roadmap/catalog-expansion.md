@@ -6,7 +6,7 @@ Start with two developer tasks. A maintainer should be able to add GitHub Releas
 
 ## Implementation in 0.3.0
 
-The five milestones below are implemented in the local CLI. Release workflows generate reviewable files. Hosted release and registry execution require a configured repository. See the [current catalog](../../website/src/content/docs/reference/catalog.md), [release setup](../../website/src/content/docs/guides/delivery.md) and [verification record](../../dist/verification.json). The coverage audit below describes 0.2.0.
+The five milestones below are implemented in the local CLI. Release workflows generate reviewable files. Hosted release and registry execution require a configured repository. See the [current catalog](../../website/src/content/docs/reference/catalog.mdx), [release setup](../../website/src/content/docs/guides/delivery.md) and [verification record](../../dist/verification-0.3.0.json). The coverage audit below describes 0.2.0.
 
 ## What ships in 0.2.0
 
@@ -20,7 +20,7 @@ The five milestones below are implemented in the local CLI. Release workflows ge
 | Can I bring my own app or preferences? | Six built-in presets and saved JSON recipes support repeatable creation. Projects with `stackkit.json` can preview and apply Tailwind, SQLite and a catalog upgrade. | A regular Git repo cannot opt into one of those additions. Personal defaults, versioned team presets and a private preset registry are open. |
 | What else already works? | Fastify, Express, Hono and FastAPI. SQLite and PostgreSQL, with Drizzle or SQLAlchemy on eligible stacks. Shared-token API auth, same-browser Yjs sync, single apps, workspaces, microfrontends and Docker, Netlify or Render configurations. | User accounts, production schema migrations, cross-device sync and generated Cloudflare deployments are open. Cloudflare hosts Scaffold Kit’s docs today. |
 
-The archived CLI accepted all four package managers. A generated Bun-managed Fastify app still invoked `node` in its production start script. The packed CLI declined a Tailwind addition in an existing JS project without a recipe manifest. The 12 addition and upgrade tests passed. The recorded release evidence covers 44,072 rendered combinations and four full-stack fixtures that installed, built and served locally. Windows terminal coverage remains open. [Catalog](../../src/catalog.mjs) · [Native starters](../../src/native.mjs) · [Release evidence](../../dist/verification.json) · [Hosted catalog](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/catalog/)
+The archived CLI accepted all four package managers. A generated Bun-managed Fastify app still invoked `node` in its production start script. The packed CLI declined a Tailwind addition in an existing JS project without a recipe manifest. The 12 addition and upgrade tests passed. The recorded release evidence covers 44,072 rendered combinations and four full-stack fixtures that installed, built and served locally. Windows terminal coverage remains open. [Catalog](../../src/catalog.mjs) · [Native starters](../../src/native.mjs) · [Release evidence](../../dist/verification-0.3.0.json) · [Hosted catalog](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/catalog/)
 
 ## How the choices fit together
 

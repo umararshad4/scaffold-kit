@@ -82,19 +82,22 @@ class Session:
 
 def check(directory):
     with Session(directory) as ui:
-        ui.wait("Choose a starter")
-        ui.send(b"/no-matching-preset", "No matches")
-        ui.send(b"\x1b", "Full stack")
-        ui.send(b"/Custom", "Custom stack")
-        ui.send(ENTER, "Name your project")
+        ui.wait("Start a project")
+        ui.send(b"/no-matching-starter", "No matches")
+        ui.send(b"\x1b", "Build a custom stack")
+        ui.send(b"/Browse the catalog" + ENTER, "Browse by category")
+        ui.send(b"/shadcn" + ENTER, "Component libraries")
+        ui.send(LEFT, "Browse by category")
+        ui.send(LEFT, "Start a project")
+        ui.send(b"/Build a custom stack" + ENTER, "Name your project")
         ui.send(b"INVALID" + ENTER, "lowercase")
-        ui.send(b"\x15service" + ENTER, "Customize your stack")
-        ui.send(ENTER, "Configuration / service")
-        ui.send(UP + ENTER, "Customize your stack")
-        ui.send(b"/API framework" + ENTER, "Configuration / service")
-        ui.send(b"\x1b[F" + ENTER, "Customize your stack")
-        ui.send(b"/Database" + ENTER, "Configuration / service")
-        ui.send(DOWN + ENTER, "Customize your stack")
+        ui.send(b"\x15service" + ENTER, "Project type")
+        ui.send(b"/API" + ENTER, "Backend framework")
+        ui.send(b"/FastAPI" + ENTER, "Customize your stack")
+        ui.send(b"/Data & sync" + ENTER, "Choose a setting")
+        ui.send(ENTER, "Database")
+        ui.send(b"/SQLite" + ENTER, "Choose a setting")
+        ui.send(LEFT, "Customize your stack")
         ui.send(b"/Review project" + ENTER, "Review project")
         assert not (directory / "service").exists()
         ui.send(DOWN + DOWN + ENTER, "Generated files")
@@ -112,30 +115,57 @@ def check(directory):
     assert (stack["mode"], stack["backend"], stack["database"]) == ("backend", "fastapi", "sqlite"), stack
     assert "pm" not in stack and not (root / ".venv").exists()
 
-    with Session(directory, "plan", "typed-start", "--wizard") as ui:
-        ui.wait("Choose a starter")
-        ui.send(b"/TanStack Start" + ENTER, "UI components")
-        ui.send(DOWN + ENTER, "Review official starter")
-        ui.send(ENTER, "@tanstack/cli")
+    with Session(directory, "create", "typed-app", "--wizard") as ui:
+        ui.wait("Start a project")
+        ui.send(ENTER, "Project type")
+        ui.send(ENTER, "Frontend framework")
+        ui.send(ENTER, "Backend framework")
+        ui.send(b"/Hono" + ENTER, "API runtime")
+        ui.send(b"/Bun" + ENTER, "JS package manager")
+        ui.send(LEFT, "API runtime")
+        ui.send(ENTER, "JS package manager")
+        ui.send(b"/pnpm" + ENTER, "Router")
+        ui.send(b"/TanStack" + ENTER, "UI components")
+        ui.send(b"/shadcn/ui (Radix)" + ENTER, "Customize your stack")
+        ui.send(ENTER, "Review project")
+        ui.send(ENTER, "Created ")
         ui.finish(0)
-    assert not (directory / "typed-start").exists()
+    typed = json.loads((directory / "typed-app" / "stackkit.json").read_text())
+    assert (typed["frontend"], typed["backend"], typed["runtime"], typed["pm"]) == ("react", "hono", "bun", "pnpm")
+    assert (typed["ui"], typed["router"], typed["language"], typed["style"]) == ("shadcn-radix", "tanstack-router", "typescript", "tailwind")
+
+    for framework, generator in [("Next.js", "create-next-app"), ("Astro", "create-astro"), ("NestJS", "@nestjs/cli"),
+                                 ("Nuxt", "create-nuxt"), ("TanStack Start", "@tanstack/cli")]:
+        with Session(directory, "plan", "native-demo", "--wizard") as ui:
+            ui.wait("Start a project")
+            ui.send(b"/official" + ENTER, "Choose a framework")
+            if framework == "TanStack Start":
+                ui.send(b"/TanStack Start" + ENTER, "UI components")
+                ui.send(DOWN + ENTER, "Review official starter")
+            else:
+                ui.send(b"/" + framework.encode() + ENTER, "Review official starter")
+            ui.send(ENTER, generator)
+            ui.finish(0)
+        assert not (directory / "native-demo").exists()
 
     with Session(directory, "create", "interrupted", "--wizard") as ui:
-        ui.wait("Choose a starter")
+        ui.wait("Start a project")
+        ui.send(b"/preset" + ENTER, "Choose a preset")
         ui.send(ENTER, "Review project")
         ui.send(b"\x03", "Cancelled.")
         ui.finish(130)
     assert not (directory / "interrupted").exists()
 
     with Session(directory, "create", "escape", "--wizard") as ui:
-        ui.wait("Choose a starter")
+        ui.wait("Start a project")
         ui.send(b"\x1b", "Cancelled.")
         ui.finish(130)
     assert not (directory / "escape").exists()
 
     with Session(directory, "plan", "dry", "--wizard", term="dumb") as ui:
         ui.wait("Choice [1]")
-        ui.send(b"2" + ENTER, "Review project")
+        ui.send(b"2" + ENTER, "Choose a preset")
+        ui.send(b"web" + ENTER, "Review project")
         ui.send(ENTER, "Install: ")
         ui.finish(0)
         assert b"\x1b[" not in ui.transcript
@@ -182,4 +212,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="scaffold-kit-pty-") as temporary:
         check(Path(temporary))
         check_workspace(Path(temporary))
-    print("PASS · preset and custom flows, validation, editing, file preview, resize, creation, cancellation, plain read-only planning, and workspace review/apply")
+    print("PASS · categorized browsing, guided React/Hono/Bun and Python stacks, all five official starters, presets, validation, editing, file preview, resize, creation, cancellation, plain read-only planning, and workspace review/apply")

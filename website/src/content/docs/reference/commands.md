@@ -9,7 +9,7 @@ Run `scaffold-kit --help` for the installed command list and `scaffold-kit --ver
 
 | Command | Result |
 | --- | --- |
-| `scaffold-kit list [--json]` | Catalog choices, package managers, and presets |
+| `scaffold-kit list [--json]` | Supported options by category, including official starters. JSON also contains exact IDs, managers and presets. |
 | `scaffold-kit plan [new-dir] [options]` | Resolved recipe, file list, install steps, and start command |
 | `scaffold-kit create [new-dir] [options]` | New directory containing the generated source, README, and recipe |
 

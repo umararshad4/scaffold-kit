@@ -1,0 +1,43 @@
+---
+title: Install and run
+description: Install the private release, create a project, and make your first request.
+---
+import { Code } from '@astrojs/starlight/components';
+import InstallCommand from '../../../components/InstallCommand.astro';
+import cli from '../../../../../package.json';
+
+## Install the CLI
+
+<InstallCommand />
+
+Run it in the parent directory for your next project. The installer uses your GitHub CLI login and npm's global prefix. If that location is read-only, it selects a user directory and prints any PATH change you need. On Linux, WSL, and macOS use the first command tab. For PowerShell or Command Prompt choose **Windows**. To install without opening the builder, change the end of the command to `| node - --no-launch`.
+
+## Create your first project
+
+1. Choose **Build a custom stack**, then enter a new directory name.
+2. Pick a project type. The builder shows the frameworks, runtimes and libraries available for that type. Choose **Review project** to accept the other defaults.
+3. Review the files. Turn **Install dependencies** on if you want them installed now, then choose **Create project** or **Create and install**.
+4. Open the new directory and run the start command printed by the CLI. Its README lists the commands and ports for your stack.
+
+To create a React and Fastify workspace directly:
+
+```sh
+scaffold-kit create my-app --preset fullstack --install
+cd my-app
+```
+
+After running the printed start command, open [localhost:5173](http://localhost:5173/). Check the API through the web app with `curl -fsS http://localhost:5173/api/health`.
+
+## Install from an archive
+
+Download the tarball and `SHA256SUMS` from the [private GitHub releases](https://github.com/umararshad4/scaffold-kit/releases). Compare its SHA-256 digest, then install from the download directory:
+
+<Code lang="sh" code={'npm install --global --offline ./' + cli.name + '-' + cli.version + '.tgz'} />
+
+Run `scaffold-kit --version` to check the installation or `scaffold-kit` to reopen the builder.
+
+## Troubleshooting
+
+- **Private release unavailable** — Run `gh auth login` with an account that can read the repository.
+- **Global install denied** — Use a writable npm global prefix on your PATH.
+- **Project dependency install interrupted** — From the generated directory, run `scaffold-kit install .`, then `scaffold-kit doctor .`.

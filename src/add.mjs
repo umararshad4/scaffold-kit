@@ -214,11 +214,13 @@ export function recipeChange(dir, id, { apply = false, reviewed } = {}) {
   finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
+export const additions = ['tailwind', 'sqlite'];
+
 export function addCommand(args, upgrade = false) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
     options: { apply: { type: 'boolean' }, json: { type: 'boolean' } } });
   if (upgrade && positionals.length > 1) throw Error('Usage: scaffold-kit upgrade [directory] [--apply] [--json]');
-  if (!upgrade && (!['tailwind', 'sqlite'].includes(positionals[0]) || positionals.length > 2)) throw Error('Usage: scaffold-kit add tailwind|sqlite [directory] [--apply] [--json]');
+  if (!upgrade && (!additions.includes(positionals[0]) || positionals.length > 2)) throw Error('Usage: scaffold-kit add tailwind|sqlite [directory] [--apply] [--json]');
   const dir = positionals[upgrade ? 0 : 1] ?? '.';
   const result = recipeChange(dir, upgrade ? 'catalog-upgrade' : positionals[0], { apply: values.apply });
   if (values.json) console.log(JSON.stringify(result, null, 2));

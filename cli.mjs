@@ -94,9 +94,9 @@ async function main(args) {
   if (!creating && Object.keys(values).some(k => k !== 'json')) throw Error(cmd + ' reads the saved stack. Only --json is accepted.');
   if (values.install && cmd !== 'create') throw Error('--install is available on create. Planning never installs dependencies.');
   if (cmd === 'list') {
-    if (values.json) console.log(pretty({ catalogVersion, choices, managers, presets }));
-    else console.log(Object.entries(choices).map(([key, v]) => key.padEnd(14) + v.join(', ')).join('\n') +
-      '\n\nPresets       ' + Object.keys(presets).join(', ') + '\n\nStandalone Python uses uv. Use plan to check a combination.');
+    const { directory, directoryLines } = await import('./src/directory.mjs');
+    if (values.json) console.log(pretty({ catalogVersion, choices, managers, presets, categories: directory }));
+    else console.log(directory.map(group => [group.title.toUpperCase(), ...directoryLines(group)].join('\n')).join('\n'));
     return;
   }
   if (!creating) {
@@ -153,7 +153,8 @@ async function main(args) {
     if (!selection) { console.error('Cancelled.'); process.exitCode = 130; return; }
     if (selection.native) {
       const { nativeCommand } = await import('./src/native.mjs');
-      return nativeCommand([cmd, selection.native.id, selection.native.destination, '--ui', selection.native.ui,
+      return nativeCommand([cmd, selection.native.id, selection.native.destination,
+        ...(selection.native.ui ? ['--ui', selection.native.ui] : []),
         ...(selection.install ? ['--install'] : [])]);
     }
     project = selection.project;

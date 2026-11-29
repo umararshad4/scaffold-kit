@@ -9,15 +9,16 @@ export default defineConfig({
       title: 'Scaffold Kit',
       description: 'Build and maintain frontend, API, and full-stack projects from your terminal.',
       favicon: '/mark.png',
+      expressiveCode: { defaultProps: { wrap: true } },
       customCss: ['./src/styles/site.css'],
       components: {
         Header: './src/components/Header.astro',
-        Hero: './src/components/Hero.astro',
       },
       sidebar: [
-        { label: 'Get started', items: [
-          { slug: 'guides/quickstart', label: 'Install and run' },
-          { slug: 'guides/builder', label: 'Interactive builder' },
+        { label: 'Start here', items: [
+          { label: 'Overview & install', link: '/' },
+          { slug: 'guides/quickstart', label: 'Installation guide' },
+          { slug: 'guides/builder', label: 'Terminal builder' },
         ] },
         { label: 'Work with a recipe', items: [
           { slug: 'guides/presets', label: 'Choose your stack' },
@@ -27,7 +28,7 @@ export default defineConfig({
         ] },
         { label: 'Reference', items: [
           { slug: 'reference/commands', label: 'CLI commands' },
-          { slug: 'reference/catalog', label: 'Recipe catalog' },
+          { slug: 'reference/catalog', label: 'Stack catalog' },
           { slug: 'reference/verification', label: 'Verification' },
         ] },
       ],

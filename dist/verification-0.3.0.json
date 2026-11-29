@@ -1,0 +1,56 @@
+{
+  "package": "scaffold-kit-local@0.3.0",
+  "archive": "scaffold-kit-local-0.3.0.tgz",
+  "sha256": "d8d4fb22d6eca99ea869d2a58aaa6ba4dc29011220a89f0453e04c9525c746c9",
+  "bytes": 110795,
+  "files": 84,
+  "catalogVersion": "2026-11-29.3",
+  "verifiedAt": "2026-11-29T00:27:34.046688+00:00",
+  "platform": "Darwin arm64",
+  "node": "v26.13.1",
+  "checks": {
+    "SCAFFOLD_NATIVE_E2E=1 SCAFFOLD_BUN_E2E=1 SCAFFOLD_RELEASE_E2E=1 corepack npm@12.2.3 test": {
+      "passCount": 77,
+      "fail": 0,
+      "skipped": 0
+    },
+    "catalog": {
+      "baseline": 44072,
+      "expanded": 480
+    },
+    "priorCatalogReplay": {
+      "recipes": 384,
+      "byteIdenticalFiles": 10800
+    },
+    "fullstackSmoke": [
+      "npm 12.2.3 \u00b7 react + fastify \u00b7 day-two Tailwind + SQLite and custom route \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "pnpm 12.23.0 \u00b7 svelte + hono \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "yarn 4.19.0 \u00b7 vue + fastapi \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "bun 1.4.5 \u00b7 solid + express \u00b7 install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal"
+    ],
+    "viteReactChrome": [
+      "none none",
+      "react-router base-ui",
+      "tanstack-router radix",
+      "react-router shadcn-base",
+      "tanstack-router shadcn-radix"
+    ],
+    "tanstackStartWorkerPreviewChrome": [
+      "TanStack Start none",
+      "TanStack Start base-ui",
+      "TanStack Start radix",
+      "TanStack Start shadcn-base",
+      "TanStack Start shadcn-radix"
+    ],
+    "bunRuntime": "Four package managers, frozen installs, built HTTP server and SQLite readiness. Local PostgreSQL and Drizzle. Linux arm64 Docker Compose with bearer authentication.",
+    "releases": "Six workflow variants checked with actionlint. Tag asset checksum exercised with a recording gh client. Tested Changesets versioning and frozen reinstalls in private workspaces; replay and conflicts exercised on existing repositories.",
+    "terminal": "Creation, native plan, project review, preview/apply, stale-patch refusal, release setup and repeat.",
+    "archive": "Offline installation from this archive on macOS arm64 with an empty cache and Linux arm64 with networking disabled. Generated projects and checked clean diff and release setup replay.",
+    "docs": "11 pages, 449 internal links/assets, search and install path validated."
+  },
+  "limits": [
+    "GitHub-hosted workflow execution, live release download and registry publication were not exercised.",
+    "TanStack Start ran on a local Workers preview.",
+    "Windows terminal and new profiles outside Chromium were not exercised."
+  ]
+}
