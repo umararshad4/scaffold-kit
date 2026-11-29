@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { catalogVersion, choices, managers, presets, resolvePlan } from './src/catalog.mjs';
 import { createDirectory, diagnose, differences, install, preflight, readConfig } from './src/disk.mjs';
 import { devCommand, installSteps } from './src/guide.mjs';
+import { personalPreset, presetCommand } from './src/presets.mjs';
 import { render } from './src/project.mjs';
 
 const help = `Scaffold Kit
@@ -23,13 +24,22 @@ Existing projects
   upgrade [dir]                         Preview a catalog upgrade. Use --apply to write it.
   Add --json to add or upgrade for machine-readable file diffs.
 
+Release setup and reusable stacks
+  release [dir] [--policy tags|release-please|changesets] [--apply] [--json]
+  preset save <new-file> [project-dir]  Export a catalog-pinned recipe without its name
+  preset use <file> | show | clear      Manage the personal starter in the builder
+  plan [dir] --config <file>            Replay a team recipe with optional overrides
+
 Official starters
   native list                           List upstream generators
-  native plan|create <id> <new-dir>      Use the Next.js, Nuxt, Astro or NestJS starter
+  native plan|create <id> <new-dir>      Use the Next.js, Nuxt, Astro, NestJS or TanStack Start starter
 
 Recipe options for create and plan
   --mode frontend|backend|fullstack     --frontend react|vue|svelte|preact|solid|vanilla|none
   --backend fastify|express|hono|fastapi|none      --pm npm|pnpm|yarn|bun
+  --release none|tags|release-please|changesets
+  --language javascript|typescript      --router none|react-router|tanstack-router
+  --ui none|base-ui|radix|shadcn-base|shadcn-radix     --runtime node|bun
   --architecture single|workspace|microfrontend   --structure feature|layered
   --database none|sqlite|postgres       --orm none|drizzle|sqlalchemy
   --style css|tailwind                  --sync none|yjs       --auth none|bearer
@@ -64,6 +74,11 @@ async function main(args) {
     return;
   }
   if (!cmd || ['help', '--help', '-h'].includes(cmd) || rest.includes('--help')) { console.log(help); return; }
+  if (cmd === 'preset') return presetCommand(rest);
+  if (cmd === 'release') {
+    const { releaseCommand } = await import('./src/releases.mjs');
+    return releaseCommand(rest);
+  }
   if (cmd === 'manage') {
     const { manageCommand } = await import('./src/manage.mjs');
     return manageCommand(rest);
@@ -103,7 +118,7 @@ async function main(args) {
     if (drift.length) process.exitCode = 1;
     return;
   }
-  if (values.preset && !Object.hasOwn(presets, values.preset)) throw Error('Unknown preset. Choose ' + Object.keys(presets).join(', ') + '.');
+  if (values.preset && values.preset !== 'personal' && !Object.hasOwn(presets, values.preset)) throw Error('Unknown preset. Choose ' + Object.keys(presets).join(', ') + '.');
   for (const [alias, key] of [['db', 'database'], ['package-manager', 'pm']]) {
     if (values[alias] === undefined) continue;
     if (values[key] !== undefined) throw Error('Choose one of --' + alias + ' and --' + key + '.');
@@ -112,6 +127,8 @@ async function main(args) {
   }
   if (values.architecture === 'monorepo') values.architecture = 'workspace';
   const explicit = Object.fromEntries(Object.entries(values).filter(([key]) => !control.includes(key)));
+  const starter = values.preset === 'personal' ? personalPreset() : presets[values.preset];
+  if (values.preset === 'personal' && !starter) throw Error('Save a personal default with preset use <file>.');
   const configured = values.config !== undefined;
   const interactive = values.wizard || (cmd === 'create' && !Object.keys(values).length && process.stdin.isTTY && process.stdout.isTTY);
   if (values.wizard && (configured || values.json || values.yes || values.preset || Object.keys(explicit).length))
@@ -134,15 +151,33 @@ async function main(args) {
     const { wizard } = await import('./src/wizard.mjs');
     const selection = await wizard({ destination: chosen, planning: cmd === 'plan', install: installRequested, checkName, prepare });
     if (!selection) { console.error('Cancelled.'); process.exitCode = 130; return; }
+    if (selection.native) {
+      const { nativeCommand } = await import('./src/native.mjs');
+      return nativeCommand([cmd, selection.native.id, selection.native.destination, '--ui', selection.native.ui,
+        ...(selection.install ? ['--install'] : [])]);
+    }
     project = selection.project;
     installRequested = selection.install;
   } else {
-    project = prepare({ ...presets[values.preset], ...base, ...explicit });
+    const settings = { ...starter, ...base };
+    if ((explicit.ui && explicit.ui !== 'none') || (explicit.router && explicit.router !== 'none')) {
+      delete settings.language;
+      if (explicit.ui?.startsWith('shadcn-')) delete settings.style;
+    }
+    project = prepare({ ...settings, ...explicit });
+    if (configured || values.preset === 'personal') {
+      const before = resolvePlan({ ...starter, ...base }).stack;
+      project.result.overrides = Object.entries(project.p.stack).filter(([key, value]) => key !== 'name' && before[key] !== value)
+        .map(([field, to]) => ({ field, from: before[field] ?? null, to }));
+      for (const field of Object.keys(before)) {
+        if (!Object.hasOwn(project.p.stack, field)) project.result.overrides.push({ field, from: before[field], to: null });
+      }
+    }
   }
   const { dir, p, files, result } = project;
   if (cmd === 'plan') {
     console.log(values.json ? pretty(result) :
-      [p.name + ' · ' + p.mode + ' · ' + p.architecture, pretty(p.stack), '', ...result.files, '', 'Install: ' + result.install.join(' then '), 'Start: ' + result.start].join('\n'));
+      [p.name + ' · ' + p.mode + ' · ' + p.architecture, pretty(p.stack), ...(result.overrides?.length ? ['Preset overrides', pretty(result.overrides)] : []), '', ...result.files, '', 'Install: ' + result.install.join(' then '), 'Start: ' + result.start].join('\n'));
     return;
   }
   createDirectory(dir, files);

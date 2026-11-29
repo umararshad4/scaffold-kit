@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { resolvePlan } from './catalog.mjs';
+import { choices, resolvePlan } from './catalog.mjs';
 import { createDirectory } from './disk.mjs';
 
 const run = promisify(execFile);
@@ -42,11 +42,19 @@ const adapters = {
     flags: ['--template', 'github:nuxt/starter#' + nuxtRevision, '--packageManager', 'npm',
       '--no-gitInit', '--no-install', '--no-modules'],
   },
+  'tanstack-start': {
+    title: 'TanStack Start · React SSR on Cloudflare Workers', generator: '@tanstack/cli@0.72.16',
+    bin: 'tanstack', prefix: ['create'], entry: 'src/router.tsx', dev: 'dev',
+    docs: 'https://tanstack.com/start/latest/docs/framework/react/overview',
+    flags: ['--framework', 'React', '--build-tool', 'vite', '--package-manager', 'npm', '--deployment', 'cloudflare',
+      '--no-install', '--no-git', '--no-toolchain', '--no-intent', '--no-examples', '--non-interactive'],
+  },
 };
 const usage = [
   'scaffold-kit native list [--json]',
-  'scaffold-kit native plan <next|astro|nest|nuxt> <new-directory> [--json]',
-  'scaffold-kit native create <next|astro|nest|nuxt> <new-directory> [--json]',
+  'scaffold-kit native plan <id> <new-directory> [--ui <choice>] [--json]',
+  'scaffold-kit native create <id> <new-directory> [--ui <choice>] [--install] [--json]',
+  'Starters: next, astro, nest, nuxt, tanstack-start. Component choices apply to tanstack-start.',
 ].join('\n');
 
 function describe(id) {
@@ -54,13 +62,16 @@ function describe(id) {
   return { id, title, generator, entry, docs, ...(template ? { template } : {}) };
 }
 
-function planFor(id, destination) {
+export function nativePlan(id, destination, ui = 'none') {
   const directory = resolve(destination);
   const name = basename(directory);
   resolvePlan({ name }); // Share the portable project-name rules with composable recipes.
   const adapter = adapters[id];
+  if (!Object.hasOwn(adapters, id)) throw Error('Unknown native starter.');
+  if (!choices.ui.includes(ui) || (ui !== 'none' && id !== 'tanstack-start')) throw Error('Native component options require TanStack Start and a supported --ui value.');
   return {
     ...describe(id), destination: directory, packageManager: 'npm',
+    ...(id === 'tanstack-start' && { ui, example: '/status', runtime: 'Cloudflare Workers (local preview)' }),
     command: ['npm', 'exec', '--yes', '--package=' + adapter.generator, '--', adapter.bin,
       ...(adapter.prefix || []), name, ...adapter.flags],
     readme: 'README.md', nextSteps: ['npm install', 'npm run ' + adapter.dev],
@@ -118,7 +129,7 @@ function generatorEnvironment(profile) {
 // Copy regular files as bytes. Generated starters can contain binary favicons.
 function readStarter(directory, subdir = '', files = Object.create(null)) {
   for (const item of readdirSync(join(directory, subdir), { withFileTypes: true })) {
-    const path = join(subdir, item.name);
+    const path = subdir ? subdir + '/' + item.name : item.name;
     if (['node_modules', '.git'].includes(item.name)) throw Error('Unexpected upstream output: ' + path);
     if (item.isDirectory()) readStarter(directory, path, files);
     else if (item.isFile()) files[path] = readFileSync(join(directory, path));
@@ -150,13 +161,47 @@ async function createNative(plan) {
     const source = join(work, basename(plan.destination));
     if (!lstatSync(source, { throwIfNoEntry: false })?.isDirectory()) throw Error('Upstream returned without creating its starter.');
     const files = readStarter(source);
-    const entry = join(...plan.entry.split('/'));
+    const entry = plan.entry;
     if (!files[entry] || !files['README.md'] || !files['package.json']) throw Error('Upstream starter was incomplete.');
     const manifest = JSON.parse(files['package.json']);
     if (manifest.name !== basename(plan.destination) || !manifest.scripts?.[adapters[plan.id].dev]) {
       throw Error('Upstream starter did not produce the expected project name and development script.');
     }
     const addedFiles = [];
+    if (plan.id === 'tanstack-start') {
+      function addFile(path, contents) {
+        if (Object.hasOwn(files, path)) throw Error('Upstream already owns ' + path);
+        files[path] = contents;
+        addedFiles.push(path);
+      }
+      const ui = plan.ui !== 'none';
+      if (ui) {
+        const { reactUI } = await import('./react.mjs');
+        const extra = reactUI({ ui: plan.ui, style: 'tailwind', language: 'typescript' });
+        const componentFiles = { ...extra.files };
+        componentFiles['UI.md'] = componentFiles['UI.md'].replace('Open the home page', 'Open /status');
+        if (componentFiles['components.json']) {
+          const config = JSON.parse(componentFiles['components.json']);
+          config.tailwind.css = 'src/styles.css';
+          componentFiles['components.json'] = JSON.stringify(config, null, 2) + '\n';
+        }
+        for (const [path, content] of Object.entries(componentFiles)) addFile(path, content);
+        for (const key of ['dependencies', 'devDependencies']) {
+          manifest[key] = { ...manifest[key], ...extra[key] };
+        }
+        files['package.json'] = JSON.stringify(manifest, null, 2) + '\n';
+        if (extra.theme) {
+          const css = files['src/styles.css'].toString();
+          const tailwind = '@import "tailwindcss";';
+          if (!css.trimStart().startsWith(tailwind)) throw Error('Unexpected upstream Tailwind stylesheet.');
+          files['src/styles.css'] = css.replace(tailwind, () => tailwind + '\n' + extra.theme);
+        }
+      }
+      const route = readFileSync(new URL('../templates/native/status.tsx.tpl', import.meta.url), 'utf8');
+      addFile('src/routes/status.tsx', route.replace('__UI_IMPORT__', ui ? "import ExampleDialog from '@/components/ExampleDialog'" : '')
+        .replace('__UI_COMPONENT__', ui ? '<ExampleDialog />' : ''));
+      files['README.md'] += '\n## Scaffold Kit example\n\nRun `npm install` and `npm run dev`, then open /status. The page renders server data and the refresh button calls a server function. Run `npm run build` followed by `npm run preview` to exercise the production Worker locally.\n';
+    }
     // Nest couples its ignore-file writer to git initialization. Protect a future first commit.
     if (!files['.gitignore']) {
       files['.gitignore'] = 'node_modules/\ndist/\ncoverage/\n.env\n.env.*\n!.env.example\n*.log\n';
@@ -172,7 +217,7 @@ async function createNative(plan) {
 export async function nativeCommand(argv) {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true,
-    options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, pm: { type: 'string' } },
+    options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, install: { type: 'boolean' }, pm: { type: 'string' }, ui: { type: 'string' } },
   });
   const [action, framework, destination] = positionals;
   if (values.help || !action) {
@@ -182,7 +227,9 @@ export async function nativeCommand(argv) {
   if (values.pm !== undefined && values.pm !== 'npm') {
     throw Error('Native starters use npm. The composable create command supports npm, pnpm, Yarn and Bun.');
   }
+  if (values.install && action !== 'create') throw Error('--install requires native create.');
   if (action === 'list' && positionals.length === 1) {
+    if (values.ui !== undefined) throw Error('--ui requires a TanStack Start project.');
     const rows = Object.keys(adapters).map(describe);
     console.log(values.json ? JSON.stringify(rows, null, 2) : rows.map(row => row.id + '  ' + row.title + '  ' + row.generator).join('\n'));
     return;
@@ -191,10 +238,16 @@ export async function nativeCommand(argv) {
   const id = framework === 'nextjs' ? 'next' : framework === 'nestjs' ? 'nest' : framework;
   if (!Object.hasOwn(adapters, id)) throw Error('Choose a native framework: ' + Object.keys(adapters).join(', '));
   if (!destination.trim() || ['.', '..'].includes(basename(destination))) throw Error('Choose a new named project directory.');
-  const plan = planFor(id, destination);
+  const plan = nativePlan(id, destination, values.ui);
   if (action === 'create') {
     if (!values.json) console.error('Running ' + plan.generator + '…');
     Object.assign(plan, await createNative(plan));
+    if (values.install) {
+      const [exe, ...launcher] = npmLauncher();
+      try { await run(exe, [...launcher, 'install'], { cwd: plan.destination, maxBuffer: 8 * 1024 * 1024 }); }
+      catch (error) { throw Error('Starter created at ' + plan.destination + '. Retry npm install there. ' + (error.stderr || error.message)); }
+      plan.nextSteps = plan.nextSteps.slice(1);
+    }
   }
   if (values.json) {
     console.log(JSON.stringify(plan, null, 2));
@@ -203,6 +256,9 @@ export async function nativeCommand(argv) {
   const summary = action === 'create'
     ? `Created ${plan.destination} with ${plan.generator} (${plan.fileCount} files).`
     : `Planned ${plan.title} at ${plan.destination}.\nCommand in a private staging directory:\n  ${plan.command.join(' ')}`;
-  const additions = plan.addedFiles?.length ? ['Added the missing ' + plan.addedFiles.join(', ') + '.'] : [];
-  console.log([summary, ...additions, '', plan.guide, '', 'From the project directory:', ...plan.nextSteps.map(step => '  ' + step)].join('\n'));
+  const additions = plan.addedFiles?.length ? ['Added ' + plan.addedFiles.join(', ') + '.'] : [];
+  const details = plan.id === 'tanstack-start' ? [
+    'Runtime: ' + plan.runtime, 'UI: ' + plan.ui, 'Scaffold Kit adds a server function and an example route at ' + plan.example + '.',
+  ] : [];
+  console.log([summary, ...details, ...additions, '', plan.guide, '', 'From the project directory:', ...plan.nextSteps.map(step => '  ' + step)].join('\n'));
 }

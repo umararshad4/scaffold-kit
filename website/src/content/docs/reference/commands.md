@@ -17,7 +17,7 @@ Run `scaffold-kit --help` for the installed command list and `scaffold-kit --ver
 
 | Option | Use |
 | --- | --- |
-| `--preset <id>` | Start from a named recipe |
+| `--preset <id>` | Start from a built-in recipe or the saved `personal` preset |
 | `--config <file>` | Read a saved recipe or JSON plan |
 | `--name <slug>` | Set the project name separately from the destination |
 | `--install` | Install dependencies after creation |
@@ -48,6 +48,35 @@ scaffold-kit upgrade [dir] [--apply] [--json]
 
 Square brackets denote optional arguments. The default is a preview. `--apply` writes the reviewed changes and updates the recipe. A conflicting file stops the operation. JSON output lists the changed paths, diffs, hashes, and conflicts. See [Maintain a project](/guides/maintenance/).
 
+## Release setup for an existing repository
+
+```sh
+scaffold-kit release . --json
+scaffold-kit release . --apply
+```
+
+The default tag policy creates a GitHub workflow, an asset list and a release guide. Choose `--policy release-please` for release PRs or `--policy changesets` for JS package versioning. The command supports directories without `stackkit.json`. Inspect conflicts before using `--apply`. See [release policies](/guides/delivery/#choose-a-release-policy).
+
+| Release option | Purpose |
+| --- | --- |
+| `--policy tags\|release-please\|changesets` | Pick one release policy. The initial default is `tags`. |
+| `--asset <path>` | Add a tagged-checkout asset, with optional `{version}` substitution. Repeat for multiple files. |
+| `--base-branch <name>` | Choose the Changesets base branch. |
+| `--publish npm\|pypi\|container` | Generate a manual publishing workflow for that destination. Repeat for additional destinations. |
+| `--apply`, `--json` | Write after review, or request a machine-readable plan. |
+
+## Personal and team presets
+
+```sh
+scaffold-kit preset save team-web.json ./portal
+scaffold-kit preset use team-web.json
+scaffold-kit preset show --json
+scaffold-kit plan another-site --preset personal --json
+scaffold-kit preset clear
+```
+
+`save` writes to a new file and omits the project name. Commit that file to reuse it with `--config` in CI. `use` stores it as your personal starter. See [Save a team preset](/guides/presets/#save-a-team-preset).
+
 ## Native commands
 
 ```sh
@@ -56,7 +85,7 @@ scaffold-kit native plan <id> <new-dir> [--json]
 scaffold-kit native create <id> <new-dir> [--json]
 ```
 
-The supported IDs are `next`, `nuxt`, `astro`, and `nest`. `native create` runs a pinned upstream generator. Use its project README and the start command printed on completion. See [Native starters](/guides/native/).
+The supported IDs are `next`, `nuxt`, `astro`, `nest`, and `tanstack-start`. The Start adapter accepts `--ui`. Native creation accepts `--install` for an npm install after generation. `native create` runs a pinned upstream generator. Use its project README and the start command printed on completion. See [Native starters](/guides/native/).
 
 ## Automate with JSON
 

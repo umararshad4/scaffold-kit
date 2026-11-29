@@ -1,5 +1,5 @@
 export const previousCatalogVersion = '2026-11-29.1';
-export const catalogVersion = '2026-11-29.2';
+export const catalogVersion = '2026-11-29.3';
 export const nodeRange = '^24.15.0 || >=26.0.0';
 
 export const managers = {
@@ -14,6 +14,11 @@ export const choices = {
   frontend: ['react', 'vue', 'svelte', 'preact', 'solid', 'vanilla', 'none'],
   backend: ['fastify', 'express', 'hono', 'fastapi', 'none'],
   pm: Object.keys(managers),
+  language: ['javascript', 'typescript'],
+  router: ['none', 'react-router', 'tanstack-router'],
+  ui: ['none', 'base-ui', 'radix', 'shadcn-base', 'shadcn-radix'],
+  runtime: ['node', 'bun'],
+  release: ['none', 'tags', 'release-please', 'changesets'],
   architecture: ['single', 'workspace', 'microfrontend'],
   structure: ['feature', 'layered'],
   style: ['css', 'tailwind', 'none'],
@@ -41,7 +46,7 @@ export function readRecipe(input) {
   }
   if (input.schemaVersion !== undefined && input.schemaVersion !== 1)
     throw Error('Unsupported recipe schema. This release reads schemaVersion 1.');
-  if (input.catalogVersion !== undefined && ![previousCatalogVersion, catalogVersion].includes(input.catalogVersion))
+  if (input.catalogVersion !== undefined && ![previousCatalogVersion, '2026-11-29.2', catalogVersion].includes(input.catalogVersion))
     throw Error(`Catalog mismatch. This release ships ${catalogVersion}; use the toolkit version recorded with your recipe.`);
   return input;
 }
@@ -70,7 +75,24 @@ export function resolvePlan(input = {}) {
   if (hasApi !== (backend !== 'none')) throw Error(`Mode ${mode} ${hasApi ? 'requires an API backend' : 'requires --backend none'}.`);
   const architecture = input.architecture ?? (mode === 'fullstack' ? 'workspace' : 'single');
   const structure = input.structure ?? 'feature';
-  const style = input.style ?? (hasWeb ? 'css' : 'none');
+  const revision = input.catalogVersion ?? catalogVersion;
+  const react = frontend === 'react';
+  const jsApi = hasApi && backend !== 'fastapi';
+  const reactOptions = ['language', 'router', 'ui'];
+  if (revision !== catalogVersion && [...reactOptions, 'runtime', 'release'].some(key => Object.hasOwn(input, key)))
+    throw Error('Upgrade the catalog before selecting these options.');
+  if (!react && reactOptions.some(key => Object.hasOwn(input, key))) throw Error('Language, router and component options require React.');
+  if (!jsApi && input.runtime) throw Error('Select a JavaScript API before selecting its runtime.');
+  const runtime = input.runtime ?? 'node';
+  if (runtime === 'bun' && backend !== 'hono') throw Error('The Bun runtime profile requires Hono.');
+  const router = input.router ?? 'none';
+  const ui = input.ui ?? 'none';
+  const needsTypes = router !== 'none' || ui !== 'none';
+  const language = input.language ?? (needsTypes ? 'typescript' : 'javascript');
+  if (needsTypes && language !== 'typescript') throw Error('Router and UI profiles require TypeScript.');
+  const needsTailwind = ui.startsWith('shadcn-');
+  const style = input.style ?? (needsTailwind ? 'tailwind' : hasWeb ? 'css' : 'none');
+  if (needsTailwind && style !== 'tailwind') throw Error('shadcn/ui profiles require Tailwind.');
   const database = input.database ?? 'none';
   const orm = input.orm ?? 'none';
   const sync = input.sync ?? 'none';
@@ -80,13 +102,15 @@ export function resolvePlan(input = {}) {
   const hasJs = hasWeb || backend !== 'fastapi';
   if (mode === 'fullstack' && architecture === 'single') throw Error('Full-stack projects have independently runnable apps. Choose workspace or microfrontend.');
   if (!hasWeb && architecture === 'microfrontend') throw Error('A microfrontend needs a web host. Choose workspace or single for a backend.');
+  const release = input.release ?? 'none';
+  if (release === 'changesets' && !hasJs) throw Error('Changesets needs a JavaScript package. Choose tags or release-please for Python.');
   if (!hasJs && architecture !== 'single') throw Error('A standalone Python API uses a single uv project. Choose single, or add a web frontend for a mixed workspace.');
   if (!hasJs && input.pm) throw Error('Standalone FastAPI uses uv. Omit --pm, or add a JavaScript frontend.');
   if (!hasWeb && (style !== 'none' || sync !== 'none')) throw Error('Styling and browser sync need a frontend.');
   if (hasWeb && style === 'none') throw Error('Choose css or tailwind for a web app.');
   if (!hasApi && (database !== 'none' || auth !== 'none')) throw Error('Server databases and bearer authentication need an API. Choose backend or fullstack.');
   if (orm === 'drizzle' && (!hasApi || backend === 'fastapi' || database !== 'postgres'))
-    throw Error('The Drizzle recipe needs a Node API and --database postgres.');
+    throw Error('The Drizzle recipe needs a JavaScript API and --database postgres.');
   if (orm === 'sqlalchemy' && (backend !== 'fastapi' || database === 'none'))
     throw Error('The SQLAlchemy recipe needs FastAPI with SQLite or PostgreSQL.');
   if (architecture === 'microfrontend' && deploy !== 'none') throw Error('Microfrontend hosts and remotes deploy separately. Choose --deploy none and follow the two-site guide.');
@@ -95,7 +119,10 @@ export function resolvePlan(input = {}) {
   if (deploy === 'render' && database === 'sqlite') throw Error('The Render recipe has no persistent disk. Choose postgres, or Docker with a SQLite volume.');
   const pm = hasJs ? input.pm ?? 'npm' : undefined;
   const stack = { schemaVersion: 1, catalogVersion: input.catalogVersion ?? catalogVersion, name, mode, frontend, backend, ...(pm && { pm }),
-    architecture, structure, style, database, orm, sync, auth, deploy, ci };
+    architecture, structure, style, database, orm, sync, auth, deploy, ci,
+    ...(revision === catalogVersion && { release }),
+    ...(react && revision === catalogVersion && { language, router, ui }),
+    ...(jsApi && revision === catalogVersion && { runtime }) };
   return { ...stack, stack, hasJs, hasWeb, hasApi, python: backend === 'fastapi',
     packageManagerVersion: pm ? managers[pm].version : undefined,
     webDir: hasWeb && architecture !== 'single' ? 'apps/web' : '',

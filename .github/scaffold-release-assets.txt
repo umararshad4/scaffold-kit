@@ -1,0 +1,2 @@
+# One tracked file per line. Use {version} for the tag without its v prefix.
+dist/scaffold-kit-local-{version}.tgz

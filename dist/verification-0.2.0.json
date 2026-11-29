@@ -1,0 +1,97 @@
+{
+  "package": "scaffold-kit-local@0.2.0",
+  "archive": "scaffold-kit-local-0.2.0.tgz",
+  "sha256": "bde754334f178716ccb4696225cc69e04e30352e0461d51e2d64f68d28e1cb84",
+  "catalogVersion": "2026-11-29.2",
+  "verifiedAt": "2026-11-28T23:27:23.911Z",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "node": "v26.13.1",
+  "checks": {
+    "SCAFFOLD_NATIVE_E2E=1 corepack npm@12.2.3 test": {
+      "tests": 52,
+      "pass": 52,
+      "fail": 0,
+      "skipped": 0
+    },
+    "npm test (npm 11.20.0)": {
+      "tests": 50,
+      "pass": 50,
+      "fail": 0,
+      "skipped": 0
+    },
+    "npm run check:catalog": {
+      "rendered": 44072,
+      "byMode": {
+        "frontend": 2688,
+        "backend": 2216,
+        "fullstack": 39168
+      }
+    },
+    "npm run smoke": [
+      "PASS npm 12.2.3 · react + fastify · day-two Tailwind + SQLite and custom route · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "PASS pnpm 12.23.0 · svelte + hono · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "PASS yarn 4.19.0 · vue + fastapi · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal",
+      "PASS bun 1.4.5 · solid + express · install, frozen retry, build, API tests, doctor, diff, live dev proxy and stale-lock refusal"
+    ],
+    "npm run check:tui": "Unix PTY. Created a custom Python API, inspected files, corrected a name, resized, cancelled, planned read-only, inspected drift and doctor, rejected a stale patch, applied a newly reviewed patch and retained edits.",
+    "archiveInstall": "Installed this archive into an isolated global prefix with an empty cache and --offline. Exercised version, plan, create, add, diff and the packaged PTY harness.",
+    "node24": {
+      "version": "24.16.0",
+      "platform": "macOS arm64",
+      "focusedChecks": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "skipped": 0
+      }
+    },
+    "linux": {
+      "platform": "Linux arm64",
+      "image": "node:26-alpine",
+      "digest": "sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5",
+      "node": "v26.13.1",
+      "install": "Offline global install from the same tarball with an empty cache",
+      "pty": "builder and maintenance passed",
+      "focusedChecks": {
+        "tests": 23,
+        "pass": 23,
+        "fail": 0,
+        "skipped": 0
+      }
+    },
+    "terminalInputToRedraw": {
+      "samples": 49,
+      "medianMs": 0.042,
+      "p95Ms": 0.204,
+      "scope": "Down-arrow input to selected-row bytes read from a local 96x25 PTY; excludes display rendering."
+    },
+    "docs": {
+      "framework": "Astro 7.4.13",
+      "starlight": "0.43.2",
+      "wrangler": "4.169.0",
+      "pages": 11,
+      "internalReferences": 414,
+      "checks": [
+        "locked install",
+        "production build",
+        "link and asset validation",
+        "Pagefind index",
+        "Wrangler dry run"
+      ]
+    }
+  },
+  "versionAudit": {
+    "npmDirectPins": 34,
+    "latestNpmPins": 33,
+    "compatibilityPin": "@babel/core 7.29.16 matches the 7.x dependency of @preact/preset-vite 2.10.6",
+    "pythonAndUvPins": 7,
+    "actionsPins": 4,
+    "nativeTemplateRevisions": 2,
+    "priorReleaseComparison": {
+      "recipes": 192,
+      "identicalFiles": 6432
+    }
+  },
+  "scope": "The four application runtime fixtures ran on macOS. The Linux fixture covers the packaged CLI, terminal interactions and focused tests. Windows terminal behavior was not exercised."
+}

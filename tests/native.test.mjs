@@ -39,12 +39,12 @@ function scratch(t) {
   return root;
 }
 
-test('lists four maintainers and produces a complete offline plan without reserving a directory', t => {
+test('lists five maintainers and produces a complete offline plan without reserving a directory', t => {
   const root = scratch(t);
   const list = run(['list', '--json']);
   assert.equal(list.status, 0, list.stderr);
-  assert.deepEqual(JSON.parse(list.stdout).map(row => row.id), ['next', 'astro', 'nest', 'nuxt']);
-  for (const id of ['next', 'astro', 'nest', 'nuxt', 'nestjs', 'nextjs']) {
+  assert.deepEqual(JSON.parse(list.stdout).map(row => row.id), ['next', 'astro', 'nest', 'nuxt', 'tanstack-start']);
+  for (const id of ['next', 'astro', 'nest', 'nuxt', 'tanstack-start', 'nestjs', 'nextjs']) {
     const dest = join(root, id + '-project');
     const row = run(['plan', id, dest, '--json']);
     assert.equal(row.status, 0, row.stderr);
@@ -81,17 +81,17 @@ test('refuses bad names, unsupported flags, existing files and dangling symlinks
 
 // Explicit network check: SCAFFOLD_NATIVE_E2E=1 node --test tests/native.test.mjs
 if (process.env.SCAFFOLD_NATIVE_E2E === '1') {
-  test('creates all four official starters and preserves their original files', t => {
+  test('creates all five official starters and preserves their original files', t => {
     const root = scratch(t);
     const projects = { next: 'src/app/page.tsx', astro: 'src/pages/index.astro',
-      nest: 'src/main.ts', nuxt: 'app/app.vue' };
+      nest: 'src/main.ts', nuxt: 'app/app.vue', 'tanstack-start': 'src/router.tsx' };
     for (const [id, entry] of Object.entries(projects)) {
       const dest = join(root, 'from-' + id);
       const result = run(['create', id, dest, '--json']);
       assert.equal(result.status, 0, result.stderr);
       const report = JSON.parse(result.stdout);
       assert.ok(report.fileCount > 5);
-      assert.deepEqual(report.addedFiles, id === 'nest' ? ['.gitignore'] : []);
+      assert.deepEqual(report.addedFiles, id === 'nest' ? ['.gitignore'] : id === 'tanstack-start' ? ['src/routes/status.tsx'] : []);
       assert.ok(existsSync(join(dest, '.gitignore')));
       assert.ok(existsSync(join(dest, entry)));
       assert.ok(existsSync(join(dest, 'README.md')));

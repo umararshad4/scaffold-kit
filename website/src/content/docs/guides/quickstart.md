@@ -7,16 +7,14 @@ Start with a new directory and a terminal. This walkthrough creates a React fron
 
 ## Install the CLI
 
-Use Node.js **24.15 or later in the 24.x series, or 26 and later**. The package has no runtime npm dependencies. With GitHub CLI authenticated to an account that has access to the private repository, run:
+Use Node.js **24.15 or later in the 24.x series, or 26 and later**. The package has no runtime npm dependencies. From the Scaffold Kit 0.3.0 checkout, install the bundled archive:
 
 ```sh
-gh repo clone umararshad4/scaffold-kit
-cd scaffold-kit
-npm install --global --offline ./dist/scaffold-kit-local-0.2.0.tgz
+npm install --global --offline ./dist/scaffold-kit-local-0.3.0.tgz
 scaffold-kit --version
 ```
 
-The version command should print `0.2.0`. You can also run the checkout directly with `node cli.mjs` from the repository root.
+The version command should print `0.3.0`. You can also run the checkout directly with `node cli.mjs` from the repository root.
 
 ## Generate a workspace
 

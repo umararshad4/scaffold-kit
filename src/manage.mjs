@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { readProjectPlan, recipeChange } from './add.mjs';
+import { releaseSetup } from './releases.mjs';
 import { catalogVersion } from './catalog.mjs';
 import { diagnose, differences } from './disk.mjs';
 import { devCommand, installSteps } from './guide.mjs';
@@ -18,6 +19,8 @@ function overview(plan, directory) {
     ['Project', plan.name], ['Directory', directory], ['Catalog', plan.catalogVersion],
     ['Application', plan.mode], ['Layout', plan.architecture], ['Structure', plan.structure],
     ['Frontend', plan.frontend], ['Backend', plan.backend], ['Tools', toolsFor(plan)],
+    ...(plan.language ? [['Language', plan.language], ['Router', plan.router], ['Components', plan.ui]] : []),
+    ...(plan.runtime ? [['API runtime', plan.runtime]] : []),
     ['Styles', plan.style], ['Data', plan.database], ['ORM', plan.orm], ['Sync', plan.sync],
     ['Auth', plan.auth], ['Deployment', plan.deploy], ['CI', plan.ci ? 'GitHub Actions' : 'none'],
   ];
@@ -35,6 +38,7 @@ function actions(plan) {
   if (plan.hasApi && plan.database !== 'postgres' && plan.deploy !== 'render') {
     items.push(option('sqlite', 'SQLite database', plan.database === 'sqlite' ? 'Configured' : 'Preview a local database and readiness probe'));
   }
+  items.push(option('release', 'Release workflows', 'Review or add GitHub release automation'));
   items.push(option('catalog-upgrade', 'Catalog upgrade', plan.catalogVersion === catalogVersion ? 'On the current catalog' : 'Review the new catalog revision'));
   items.push(option('quit', 'Close workspace', 'Return to your shell'));
   return items;
@@ -42,7 +46,8 @@ function actions(plan) {
 
 async function reviewChange(ui, dir, id, title) {
   ui.status({ section: title, title: 'Calculating file changes…' });
-  const preview = recipeChange(dir, id);
+  const change = options => id === 'release' ? releaseSetup(dir, options) : recipeChange(dir, id, options);
+  const preview = change();
   const { changes, conflicts, interrupted } = preview;
   if (!changes.length && !conflicts.length && !interrupted) {
     await ui.read({ section: title, title: 'Already up to date', lines: ['The recipe has no changes to apply.'] });
@@ -82,8 +87,8 @@ async function reviewChange(ui, dir, id, title) {
       details: () => [dir, ...changes.map(c => c.file)] });
     if (confirm !== 'yes') continue;
     ui.status({ section: title, title: 'Applying reviewed changes…' });
-    const applied = recipeChange(dir, id, { apply: true, reviewed: preview });
-    const lines = [applied.changes.length + ' files updated.', 'Read README.md for the updated project instructions.'];
+    const applied = change({ apply: true, reviewed: preview });
+    const lines = [applied.changes.length + ' files updated.', id === 'release' ? 'Read SCAFFOLD-RELEASE.md for release instructions.' : 'Read README.md for the updated project instructions.'];
     if (id === 'tailwind') lines.push('', 'Refresh the lockfile at the project root:', ...installSteps(readProjectPlan(dir)).slice(0, 1));
     await ui.read({ section: title, title: 'Changes applied', lines });
     return;

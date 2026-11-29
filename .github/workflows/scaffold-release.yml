@@ -1,0 +1,63 @@
+# Scaffold Kit release policy: tags
+name: GitHub Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency:
+  group: scaffold-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify tag and release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?(\+[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?$ ]]; then
+            echo 'Expected a version tag such as v1.2.3 or v1.2.3-rc.1.' >&2
+            exit 1
+          fi
+          stage=$(mktemp -d "$RUNNER_TEMP/scaffold-release.XXXXXX")
+          trap 'rm -rf -- "$stage"' EXIT
+          version=${tag#v}
+          assets=()
+          while IFS= read -r pattern || [[ -n "$pattern" ]]; do
+            [[ -z "$pattern" || "$pattern" == \#* ]] && continue
+            file=${pattern//\{version\}/$version}
+            if [[ ! "$file" =~ ^[A-Za-z0-9_][A-Za-z0-9_./+\ -]*$ || "$file" == */ || "$file" == *//* || ! -f "$file" || "$(realpath -- "$file")" != "$PWD/$file" || "/$file/" == */.git/* ]]; then
+              echo "Expected a regular release file inside the checkout: $file" >&2
+              exit 1
+            fi
+            name=${file##*/}
+            if [[ ! "$name" =~ ^[A-Za-z0-9_]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?$ || "$name" == SHA256SUMS || -e "$stage/$name" ]]; then
+              echo "Invalid, duplicate or reserved asset name: $name" >&2
+              exit 1
+            fi
+            cp -- "$file" "$stage/$name"
+            (cd "$stage" && sha256sum -- "$name") >> "$stage/SHA256SUMS"
+            assets+=("$stage/$name")
+          done < .github/scaffold-release-assets.txt
+          if [[ -f "$stage/SHA256SUMS" ]]; then assets+=("$stage/SHA256SUMS"); fi
+          if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            [[ "$draft" == false ]] || { echo 'An existing draft needs maintainer review.' >&2; exit 1; }
+            mkdir "$stage/check"
+            for file in "${assets[@]}"; do
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "${file##*/}" --dir "$stage/check"
+              cmp -- "$file" "$stage/check/${file##*/}"
+            done
+            echo "Release $tag already exists."
+            exit 0
+          fi
+          flags=(--verify-tag --generate-notes)
+          if [[ "${version%%+*}" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "${assets[@]}"

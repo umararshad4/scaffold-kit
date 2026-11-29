@@ -62,4 +62,18 @@ for (const mode of choices.mode) {
     }
   }
 }
-console.log(JSON.stringify({ rendered: Object.values(counts).reduce((a, b) => a + b, 0), byMode: counts }, null, 2));
+// Exercise every new React/router/component and release/runtime pair on a mixed workspace.
+let expanded = 0;
+for (const options of combinations(Object.entries({
+  pm: choices.pm, router: choices.router, ui: choices.ui, release: choices.release, runtime: choices.runtime,
+}))) {
+  const plan = resolvePlan({ name: 'expanded', mode: 'fullstack', backend: 'hono', language: 'typescript', ...options });
+  const files = render(plan);
+  assert.deepEqual(resolvePlan(JSON.parse(files['stackkit.json'])).stack, plan.stack);
+  assert.ok(files['apps/web/src/main.tsx']);
+  assert.equal(Boolean(files['apps/web/components.json']), options.ui.startsWith('shadcn-'));
+  assert.equal(Boolean(files['.github/workflows/scaffold-release.yml']), options.release !== 'none');
+  for (const [, link] of files['README.md'].matchAll(/\]\(\.\/([^)]+)\)/g)) assert.ok(files[posix.normalize(link)], link);
+  expanded++;
+}
+console.log(JSON.stringify({ rendered: Object.values(counts).reduce((a, b) => a + b, 0), byMode: counts, expanded }, null, 2));

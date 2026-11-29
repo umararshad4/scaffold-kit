@@ -4,6 +4,7 @@ import { apiFiles } from './api.mjs';
 import { webFiles } from './web.mjs';
 import { operationsFiles } from './operations.mjs';
 import { managers, nodeRange } from './catalog.mjs';
+import { newProjectReleaseFiles } from './releases.mjs';
 import { guide } from './guide.mjs';
 
 const json = value => JSON.stringify(value, null, 2) + '\n';
@@ -54,6 +55,7 @@ export function render(plan) {
     // freshly installed project still matches its recorded recipe byte for byte.
     for (const file of Object.keys(files).filter(f => posix.basename(f) === 'package.json')) {
       const pkg = JSON.parse(files[file]);
+      if (plan.release === 'changesets') pkg.version ??= '0.1.0';
       for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
         if (pkg[field]) pkg[field] = Object.fromEntries(Object.keys(pkg[field]).sort().map(key => [key, pkg[field][key]]));
       }
@@ -67,5 +69,6 @@ export function render(plan) {
   ].join('\n');
   files['stackkit.json'] = json(plan.stack);
   files['README.md'] = guide(plan);
+  if (plan.release && plan.release !== 'none') Object.assign(files, newProjectReleaseFiles(files, plan.release));
   return files;
 }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
+import { managers } from './catalog.mjs';
 
 const layouts = {
   feature: { health: 'features/health/routes', private: 'features/private/routes', data: 'infrastructure' },
@@ -29,7 +30,7 @@ const nodeFrameworks = {
   },
   hono: {
     dependencies: { hono: '4.13.23', '@hono/node-server': '2.1.11' },
-    imports: "import { Hono } from 'hono';\nimport { secureHeaders } from 'hono/secure-headers';\nimport { getRequestListener } from '@hono/node-server';",
+    imports: "import { Hono } from 'hono';\nimport { secureHeaders } from 'hono/secure-headers';",
     setup: `  const app = new Hono();
   app.use('*', secureHeaders());
   app.use('*', async (context, next) => {
@@ -47,10 +48,29 @@ function template(file, values = {}) {
   });
 }
 
-function jsApplication(backend, routes, databasePath, privateRoutes) {
+function serverLifecycle(backend, bun) {
+  if (bun) return {
+    listen: '  const server = Bun.serve({ hostname: host, port, fetch: app.fetch });',
+    port: 'server.port', close: 'server.stop()',
+  };
+  if (backend === 'fastify') return {
+    listen: '  await app.listen({ host, port });',
+    port: 'app.server.address().port', close: 'app.close()',
+  };
+  const listener = backend === 'hono' ? 'getRequestListener(app.fetch)' : 'app';
+  return {
+    listen: `  const server = createServer(${listener});
+  server.listen({ host, port });
+  await once(server, 'listening');`,
+    port: 'server.address().port', close: 'server[Symbol.asyncDispose]()',
+  };
+}
+
+function jsApplication(backend, routes, databasePath, privateRoutes, bun) {
   const { imports, setup } = nodeFrameworks[backend];
   const fastify = backend === 'fastify';
-  const httpImports = fastify ? '' : "import { once } from 'node:events';\nimport { createServer } from 'node:http';\n";
+  const adapterImport = backend === 'hono' && !bun ? "\nimport { getRequestListener } from '@hono/node-server';" : '';
+  const httpImports = fastify || bun ? '' : "import { once } from 'node:events';\nimport { createServer } from 'node:http';\n";
   const dbImport = databasePath ? "import { createDatabase } from './" + databasePath + "';\n" : '';
   const privateImport = privateRoutes ? "import { registerPrivateRoute } from './" + privateRoutes + "';\n" : '';
   const options = [
@@ -59,13 +79,7 @@ function jsApplication(backend, routes, databasePath, privateRoutes) {
     ...(privateRoutes ? ['  authToken = process.env.APP_API_TOKEN,'] : []),
   ].join('\n');
   const dbSetup = databasePath ? '  const database = createDatabase(databaseEnv);\n' : '';
-  const listener = backend === 'hono' ? 'getRequestListener(app.fetch)' : 'app';
-  const listen = fastify
-    ? "  await app.listen({ host, port });"
-    : `  const server = createServer(${listener});
-  server.listen({ host, port });
-  await once(server, 'listening');`;
-  const close = fastify ? 'app.close()' : 'server[Symbol.asyncDispose]()';
+  const { listen, port, close } = serverLifecycle(backend, bun);
   const closeBody = databasePath
     ? `      try {
         await ${close};
@@ -74,7 +88,7 @@ function jsApplication(backend, routes, databasePath, privateRoutes) {
       }`
     : '      await ' + close + ';';
 
-  return `${httpImports}${imports}
+  return `${httpImports}${imports}${adapterImport}
 import { registerRoutes } from './${routes}';
 ${dbImport}${privateImport}
 export async function startApi({
@@ -84,7 +98,7 @@ ${setup}
 ${dbSetup}  registerRoutes(app${databasePath ? ', database.isReady' : ''});
 ${privateRoutes ? '  registerPrivateRoute(app, authToken);\n' : ''}${listen}
   return {
-    port: ${fastify ? 'app.server' : 'server'}.address().port,
+    port: ${port},
     async close() {
 ${closeBody}
     },
@@ -93,12 +107,13 @@ ${closeBody}
 `;
 }
 
-function jsRoutes(backend, hasDatabase) {
+function jsRoutes(backend, hasDatabase, bun) {
   const args = hasDatabase ? 'app, isReady' : 'app';
   const status = hasDatabase ? "    const available = await isReady();\n" : '';
   const body = hasDatabase ? "{ status: available ? 'ready' : 'unavailable' }" : "{ status: 'ready' }";
   const code = hasDatabase ? 'available ? 200 : 503' : '200';
-  const health = "{ status: 'ok', framework: '" + backend + "' }";
+  const runtime = bun ? ", runtime: process.versions.bun ? 'bun' : 'node'" : '';
+  const health = "{ status: 'ok', framework: '" + backend + "'" + runtime + " }";
   const handlers = {
     express: `  app.get('/api/health', (_request, response) => response.json(${health}));
   app.get('/api/ready', async (_request, response) => {
@@ -132,8 +147,10 @@ const bearerHandlers = {
   });`,
 };
 
-function nodeFiles({ name, backend, database, structure, auth, orm, pm }) {
+function nodeFiles({ name, backend, database, structure, auth, orm, pm, runtime }) {
+  const bun = runtime === 'bun';
   const dependencies = { ...nodeFrameworks[backend].dependencies };
+  if (bun) delete dependencies['@hono/node-server'];
   const layout = layouts[structure];
   const routes = layout.health + '.mjs';
   const privateRoutes = auth === 'bearer' ? layout.private + '.mjs' : '';
@@ -144,8 +161,13 @@ function nodeFiles({ name, backend, database, structure, auth, orm, pm }) {
     version: '0.1.0',
     private: true,
     type: 'module',
-    engines: { node: '>=24' },
-    scripts: {
+    engines: bun ? { bun: managers.bun.version } : { node: '>=24' },
+    scripts: bun ? {
+      dev: 'bun --watch src/server.mjs',
+      build: 'bun build src/server.mjs --target=bun --packages=external --outfile=dist/server.mjs',
+      start: 'bun dist/server.mjs',
+      test: 'bun test',
+    } : {
       dev: 'node --watch --env-file-if-exists=.env src/server.mjs',
       start: 'node --env-file-if-exists=.env src/server.mjs',
       build: `node --check src/server.mjs && node --input-type=module -e "await import('./src/app.mjs')"`,
@@ -160,16 +182,20 @@ function nodeFiles({ name, backend, database, structure, auth, orm, pm }) {
   };
   const files = {
     'package.json': JSON.stringify(manifest, null, 2) + '\n',
-    'src/app.mjs': jsApplication(backend, routes, dbPath, privateRoutes),
+    'src/app.mjs': jsApplication(backend, routes, dbPath, privateRoutes, bun),
     'src/server.mjs': template('node/server.mjs'),
-    ['src/' + routes]: jsRoutes(backend, Boolean(dbPath)),
+    ['src/' + routes]: jsRoutes(backend, Boolean(dbPath), bun),
     'tests/http.test.mjs': template('node/http.test.mjs', {
       TEST_OPTIONS: testOptions[database],
       EXPECTED: database === 'postgres' ? 'Boolean(process.env.TEST_DATABASE_URL)' : 'true',
       FRAMEWORK: backend,
+      RUNTIME_ASSERTION: bun ? ", runtime: 'bun'" : '',
     }),
   };
-  if (dbPath) files['src/' + dbPath] = template('node/' + database + '.mjs');
+  if (dbPath) {
+    const family = bun && database === 'sqlite' ? 'bun' : 'node';
+    files['src/' + dbPath] = template(family + '/' + database + '.mjs');
+  }
   if (privateRoutes) {
     files['src/' + privateRoutes] = template('node/private.mjs', { HANDLER: bearerHandlers[backend] });
     files['tests/bearer.test.mjs'] = template('node/bearer.test.mjs');
@@ -177,8 +203,9 @@ function nodeFiles({ name, backend, database, structure, auth, orm, pm }) {
   if (orm === 'drizzle') {
     const schema = 'src/' + posix.join(posix.dirname(dbPath), 'schema.mjs');
     manifest.dependencies['drizzle-orm'] = '0.45.4';
-    manifest.scripts['db:init'] = 'node --env-file-if-exists=.env scripts/db.mjs init';
-    manifest.scripts['db:example'] = 'node --env-file-if-exists=.env scripts/db.mjs example';
+    const dbCommand = bun ? 'bun scripts/db.mjs' : 'node --env-file-if-exists=.env scripts/db.mjs';
+    manifest.scripts['db:init'] = dbCommand + ' init';
+    manifest.scripts['db:example'] = dbCommand + ' example';
     files['package.json'] = JSON.stringify(manifest, null, 2) + '\n';
     files[schema] = template('node/drizzle-schema.mjs');
     files['scripts/db.mjs'] = template('node/drizzle-cli.mjs', { SCHEMA: '../' + schema });

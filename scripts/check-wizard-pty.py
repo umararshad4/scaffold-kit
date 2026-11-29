@@ -26,7 +26,7 @@ class Session:
         self.master, self.slave = pty.openpty()
         self.original = termios.tcgetattr(self.slave)
         self.resize(96, 25)
-        env = {**os.environ, "TERM": term}
+        env = {**os.environ, "TERM": term, "SCAFFOLD_KIT_CONFIG_DIR": str(Path(directory) / ".test-settings")}
         self.proc = subprocess.Popen([NODE, CLI, *args], cwd=directory, env=env, start_new_session=True,
                                      stdin=self.slave, stdout=self.slave, stderr=self.slave)
         self.transcript = bytearray()
@@ -111,6 +111,14 @@ def check(directory):
     stack = json.loads((root / "stackkit.json").read_text())
     assert (stack["mode"], stack["backend"], stack["database"]) == ("backend", "fastapi", "sqlite"), stack
     assert "pm" not in stack and not (root / ".venv").exists()
+
+    with Session(directory, "plan", "typed-start", "--wizard") as ui:
+        ui.wait("Choose a starter")
+        ui.send(b"/TanStack Start" + ENTER, "UI components")
+        ui.send(DOWN + ENTER, "Review official starter")
+        ui.send(ENTER, "@tanstack/cli")
+        ui.finish(0)
+    assert not (directory / "typed-start").exists()
 
     with Session(directory, "create", "interrupted", "--wizard") as ui:
         ui.wait("Choose a starter")

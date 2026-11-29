@@ -10,7 +10,7 @@ A rendered file, a successful install, and a working HTTP request answer differe
 Compare the archive’s SHA-256 hash with the matching `dist/verification.json` record:
 
 ```sh
-shasum -a 256 dist/scaffold-kit-local-0.2.0.tgz
+shasum -a 256 dist/scaffold-kit-local-0.3.0.tgz
 ```
 
 On Linux, use `sha256sum`. The CLI package version identifies the executable. The `catalogVersion` in a generated `stackkit.json` identifies the recipe logic used to create the project.
@@ -22,13 +22,24 @@ On Linux, use `sha256sum`. The CLI package version identifies the executable. Th
 | `npm test` | CLI behavior, catalog rules, output files, package installation, maintenance, conflicts, and recovery |
 | `npm run check:catalog` | Structural rendering across supported catalog combinations |
 | `node scripts/smoke.mjs npm` | One generated full-stack profile, from installation through a live API request |
+| `npm run check:react` and `npm run check:start` | Exercise production React and TanStack Start profiles in Chromium. Set `SCAFFOLD_PLAYWRIGHT` to a playwright-core module and `SCAFFOLD_CHROME` to a Chromium executable. |
 | `npm run check:tui` | Keyboard navigation, file previews, cancellation, and workspace changes in a real Unix terminal (Python 3 required) |
 | `npm run smoke` | The npm, pnpm, Yarn, and Bun full-stack fixtures |
+| `node scripts/check-react-profiles.mjs` | Typed React production builds, nested routing, keyboard dialogs and adding a second shadcn component |
+| `SCAFFOLD_BUN_E2E=1 node --test tests/bun-runtime.test.mjs` | Four installers, a frozen reinstall, production Bun build and HTTP health and SQLite readiness |
 | `SCAFFOLD_NATIVE_E2E=1 node --test tests/native.test.mjs` | Real first-party starter generation |
 
-Smoke and native generation checks need the selected tools and network access or a populated cache. Smoke uses disposable projects and covers frozen installs, production builds, generated API tests, and requests through the dev proxy. Structural coverage includes many more combinations than the runtime fixtures.
+Smoke and native generation checks need the selected tools and network access or a populated cache. Smoke uses disposable projects and covers frozen installs, production builds, generated API tests, and requests through the dev proxy. Structural coverage includes many more combinations than the runtime fixtures. The React browser check requires Playwright Core and Chromium. Set `SCAFFOLD_PLAYWRIGHT` to the absolute path of an installed `playwright-core/index.mjs` and `SCAFFOLD_CHROME` to a local Chromium executable when using an existing browser installation.
+
+## Version 0.3.0 evidence
+
+The release record in `dist/verification.json` identifies the archive and the environments exercised. Hono on Bun ran locally with all four JavaScript managers. The macOS fixtures checked the built server over HTTP. A Linux arm64 Docker Compose fixture exercised Bun, SQLite readiness and the protected route. A disposable PostgreSQL service exercised the Bun driver and the Drizzle initializer.
+
+Review generated workflows and run them in your chosen GitHub repository to verify hosted release permissions. A local Cloudflare Worker preview exercises the bundled TanStack Start application. A deployed Worker needs a separate request to its live URL.
 
 ## Version 0.2.0 coverage
+
+The historical record is `dist/verification-0.2.0.json`.
 
 The packed CLI and keyboard-driven builder and workspace ran on macOS and Linux arm64. The four full-stack package-manager fixtures ran on macOS. Windows terminal behavior has yet to be exercised for this release.
 

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { posix as path } from 'node:path';
+import { reactProfile } from './react.mjs';
 
 const viteVersion = '8.4.0';
 const scripts = { dev: 'vite', build: 'vite build', preview: 'vite preview' };
@@ -53,6 +54,9 @@ function template(filename) {
 
 function packageFile(plan, name, dependencies, devDependencies) {
   const manifest = { name: plan.name + '-' + name, private: true, type: 'module', scripts };
+  if (name === 'web' && plan.language === 'typescript') {
+    manifest.scripts = { ...scripts, typecheck: 'tsc --noEmit', build: 'tsc --noEmit && vite build' };
+  }
   if (Object.keys(dependencies).length) manifest.dependencies = dependencies;
   manifest.devDependencies = { vite: viteVersion, ...devDependencies };
   return JSON.stringify(manifest, null, 2) + '\n';
@@ -84,7 +88,8 @@ function hostConfig(plan, framework) {
     proxy: { '/api': loadEnv(mode, process.cwd(), 'API_').API_ORIGIN || 'http://127.0.0.1:3001' },
   },`
     : '  server: { port: Number(process.env.WEB_PORT || 5173), strictPort: true },';
-  const config = `{\n${pluginLine}${server}\n}`;
+  const alias = plan.language === 'typescript' ? '  resolve: { tsconfigPaths: true },\n' : '';
+  const config = `{\n${pluginLine}${alias}${server}\n}`;
   const expression = proxyApi ? `({ mode }) => (${config})` : config;
   return `${imports.join('\n')}\n\nexport default defineConfig(${expression});\n`;
 }
@@ -116,6 +121,7 @@ function homeMarkup(plan, framework, source, panels, button) {
     `    <p>Edit <code>src/${source}</code> to change this view.</p>`,
     `    ${button}`,
     '  </section>',
+    ...(plan.ui && plan.ui !== 'none' ? ['  <section><h2>Components</h2><ExampleDialog /></section>'] : []),
     ...extras,
     '</main>',
   ].join('\n');
@@ -152,7 +158,8 @@ function homeView(plan, framework, source, panels) {
   const button = `<button type="button" onClick={() => setCount(value => value + 1)}>Count {${value}}</button>`;
   const jsx = markup(button).split('\n').map(line => '    ' + line).join('\n');
 
-  return `import { ${hook} } from '${library}';
+  const dialogImport = plan.ui && plan.ui !== 'none' ? "import ExampleDialog from '@/components/ExampleDialog';\n" : '';
+  return `${dialogImport}import { ${hook} } from '${library}';
 
 export default function Home() {
   const [count, setCount] = ${hook}(0);
@@ -185,16 +192,19 @@ export function webFiles(plan) {
   const files = {};
   const write = (location, content) => { files[path.join(plan.webDir, location)] = content; };
   const directory = plan.structure === 'feature' ? 'features/home' : 'pages';
-  const home = `${directory}/Home.${framework.extension}`;
-  const entry = framework.extension === 'jsx' ? 'main.jsx' : 'main.js';
+  const typed = plan.frontend === 'react' && plan.language === 'typescript';
+  const home = `${directory}/Home.${typed ? 'tsx' : framework.extension}`;
+  const entry = typed ? 'main.tsx' : framework.extension === 'jsx' ? 'main.jsx' : 'main.js';
   const panels = integrations(plan);
-  const imports = [framework.entryImport, `import Home from './${home}';`, "import './styles.css';"];
+  const profile = typed ? reactProfile(plan, home, panels) : undefined;
+  const appImport = profile?.routed ? "import AppRouter from './router';" : `import Home from './${home}';`;
+  const imports = [framework.entryImport, appImport, "import './styles.css';"];
   for (const panel of panels) {
     imports.push(`import './${panel.source}';`);
     write('src/' + panel.source, template(panel.template).replaceAll('__PROJECT__', plan.name));
   }
-  const dependencies = { ...framework.dependencies };
-  const devDependencies = { ...framework.devDependencies };
+  const dependencies = { ...framework.dependencies, ...profile?.dependencies };
+  const devDependencies = { ...framework.devDependencies, ...profile?.devDependencies };
   if (plan.sync === 'yjs') Object.assign(dependencies, { yjs: '13.6.33', 'y-indexeddb': '9.0.12' });
   const tailwind = plan.style === 'tailwind';
   if (tailwind) Object.assign(devDependencies, { tailwindcss: '4.3.5', '@tailwindcss/vite': '4.3.5' });
@@ -203,9 +213,15 @@ export function webFiles(plan) {
   write('package.json', packageFile(plan, 'web', dependencies, devDependencies));
   write('index.html', hostIndex(plan.name, entry));
   write('vite.config.js', hostConfig(plan, framework));
-  write('src/' + entry, imports.filter(Boolean).join('\n') + '\n\n' + framework.mount + '\n');
+  const mount = typed ? `const root = document.getElementById('app');\nif (!root) throw Error('Missing app container');\ncreateRoot(root).render(<${profile.routed ? 'AppRouter' : 'Home'} />);` : framework.mount;
+  write('src/' + entry, imports.filter(Boolean).join('\n') + '\n\n' + mount + '\n');
   write('src/' + home, homeView(plan, framework, home, panels));
-  write('src/styles.css', (tailwind ? tailwindStyles : '') + template('base.css'));
+  const css = template('base.css');
+  let styles = (tailwind ? tailwindStyles : '') + css;
+  if (profile?.theme) styles = '@import "tailwindcss";\n' + profile.theme + '\n@layer base {\n' + css + '}\n';
+  if (profile?.routed) styles += '\nnav[aria-label="Pages"] { display: flex; gap: 1.25rem; padding: 1rem; }\n';
+  write('src/styles.css', styles);
+  for (const [file, body] of Object.entries(profile?.files ?? {})) write(file, body);
 
   if (plan.architecture === 'microfrontend') {
     const remote = (location, content) => { files[path.join(plan.remoteDir, location)] = content; };

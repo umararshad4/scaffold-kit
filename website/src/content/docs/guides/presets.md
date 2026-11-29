@@ -22,6 +22,25 @@ scaffold-kit create site --preset web --frontend vue --style tailwind --pm yarn
 
 The generated guide points to the page component, Vite config, and CSS entry. The Tailwind recipe integrates the Vite plugin and includes a working style example.
 
+## React routing and components
+
+```sh
+scaffold-kit create console --preset web --router tanstack-router --ui shadcn-base --pm pnpm --install
+```
+
+Start the Vite app and follow **Routing guide** to `/guide/routing`. Refresh the page, then return to the home route and try the example dialog with the keyboard. Open the generated `UI.md` in the web app for the selected theme, source paths and second-component instructions. `--ui shadcn-radix` chooses the Radix-backed shadcn components. For direct primitives, select `base-ui` or `radix`.
+
+## Hono on Bun
+
+```sh
+scaffold-kit create inventory --mode backend --backend hono --runtime bun --pm npm --db sqlite --install
+cd inventory
+npm run build
+npm run start
+```
+
+Install the pinned Bun executable alongside npm. The production start command runs the compiled server with Bun. Request `/api/health` to see the runtime and `/api/ready` to exercise SQLite. A full-stack workspace keeps the API in `apps/api`.
+
 ## Node API with PostgreSQL
 
 ```sh
@@ -46,5 +65,18 @@ scaffold-kit create ./notes --config recipe.json
 ```
 
 The saved plan includes the recipe, generated filenames, install steps, and start command. You can also use a generated `stackkit.json` as the config. Set `--name` when replaying with a different project name. Commit the actual lockfiles to pin transitive dependencies.
+
+## Save a team preset
+
+From a directory containing a generated `portal` project, export its choices to a new file. Commit the file under version control to share the pinned catalog settings.
+
+```sh
+scaffold-kit preset save team-web.json portal
+scaffold-kit plan client-a --config team-web.json --pm yarn --json
+scaffold-kit preset use team-web.json
+scaffold-kit plan client-b --preset personal --json
+```
+
+For saved configs and the personal preset, the plan records changed fields under `overrides`. `preset show` displays your personal settings and file path. `preset clear` removes the personal copy. For an isolated environment, set `SCAFFOLD_KIT_CONFIG_DIR` to a private directory.
 
 For every allowed value and compatibility rule, open the [recipe catalog](/reference/catalog/).

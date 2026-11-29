@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scaffold Kit’s proposed milestones, audited v0.2.0 coverage, builder choices and expansion backlog.">
+  <title>Scaffold Kit · Expansion roadmap</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: var(--foreground, #172c22);
+      --quiet: color-mix(in srgb, var(--muted-foreground, #4e6257) 75%, var(--ink));
+      --line: var(--border, #cbd6cd);
+      --surface: var(--card, #f0f5ef);
+      --leaf: var(--success, #23714c);
+      --link-ink: color-mix(in srgb, var(--leaf) 45%, var(--ink));
+      --focus: var(--ring, #147144);
+      --round: var(--radius, .65rem);
+      --sans: var(--font-sans, "Geist", system-ui, sans-serif);
+      --mono: var(--font-mono, "SFMono-Regular", Consolas, monospace);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: var(--foreground, #e8f3eb);
+        --quiet: color-mix(in srgb, var(--muted-foreground, #aec2b5) 75%, var(--ink));
+        --line: var(--border, #405148);
+        --surface: var(--card, #1b2821);
+        --leaf: var(--success, #91dab1);
+        --focus: var(--ring, #94e5b4);
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { color: var(--ink); font: 400 1rem/1.55 var(--sans); }
+    a { color: var(--link-ink); text-underline-offset: .2em; }
+    a:hover { text-decoration-thickness: .13em; }
+    a, code, dd, p { overflow-wrap: anywhere; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    button { font: inherit; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h1, h2, h3, .step-intro strong {
+      font-family: "Bricolage Grotesque", var(--sans);
+      text-wrap: balance;
+      line-height: 1.18;
+    }
+    .document { max-inline-size: 60rem; margin-inline: auto; }
+    .sr-only, .skip:not(:focus) {
+      position: absolute; inline-size: 1px; block-size: 1px;
+      clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+    }
+    .skip:focus { display: inline-block; margin-block: .5rem; }
+    .intro { padding-block: clamp(.6rem, 2vw, 1.65rem) 1rem; }
+    .masthead {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: .35rem 1rem; margin-block-end: 1rem;
+    }
+    .brand { display: inline-flex; gap: .5rem; align-items: center; font-weight: 720; }
+    .brand img { flex: none; }
+    .audit-stamp { color: var(--quiet); font: 500 .76rem/1.5 var(--mono); }
+    .audit-stamp span { margin-inline: .15rem; }
+    h1 { font-size: clamp(2.25rem, 6vw, 3.6rem); letter-spacing: -.055em; }
+    .lede {
+      color: var(--quiet); max-inline-size: 66ch; margin-block-start: .55rem;
+      font-size: clamp(.99rem, 2.1vw, 1.1rem); line-height: 1.5;
+    }
+    .section-tabs {
+      display: flex; flex-wrap: wrap; gap: 0 clamp(.8rem, 2.5vw, 1.8rem);
+      border-block-end: 1px solid var(--line);
+    }
+    .section-tabs a {
+      display: inline-flex; align-items: center; min-block-size: 44px;
+      color: var(--quiet); font-size: .92rem; font-weight: 600;
+      border-block-end: 3px solid transparent; text-decoration: none;
+    }
+    .section-tabs a[aria-selected="true"] { color: var(--ink); border-color: var(--leaf); }
+    .section-tabs a:hover, #toggle-all:hover { color: var(--ink); }
+    .panel { padding-block: clamp(1.15rem, 3vw, 1.85rem) .75rem; }
+    .panel[hidden], [hidden] { display: none; }
+    h2 { font-size: clamp(1.4rem, 3.5vw, 1.85rem); letter-spacing: -.04em; }
+    h3, .step-intro strong { font-size: 1.11rem; font-weight: 700; letter-spacing: -.024em; }
+    .section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem .7rem; }
+    #toggle-all {
+      background: transparent; border: 0; cursor: pointer; color: var(--link-ink);
+      padding: .35rem 0; min-block-size: 40px; font-weight: 600; font-size: .86rem;
+      text-decoration: underline; text-underline-offset: .24em;
+    }
+    .milestones { list-style: none; margin: .55rem 0 0; padding: 0; }
+    .milestones li { position: relative; }
+    .milestones li:not(:last-child)::before {
+      content: ""; position: absolute; inset-block: 2.85rem -.8rem;
+      inset-inline-start: .85rem; border-inline-start: 1px solid var(--line);
+      pointer-events: none;
+    }
+    summary {
+      list-style: none; display: grid; align-items: start;
+      grid-template-columns: 1.75rem minmax(0, 1fr) 1.15rem;
+      column-gap: .8rem; padding-block: .95rem; cursor: pointer;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::marker { content: ""; }
+    .ordinal {
+      display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem;
+      border: 1px solid var(--line); border-radius: 50%;
+      color: var(--quiet); font: 600 .8rem/1 var(--mono);
+    }
+    details[open] .ordinal { color: var(--ink); border: 2px solid var(--leaf); }
+    .step-intro { display: grid; gap: .25rem; padding-block-start: .12rem; }
+    .step-lead { color: var(--quiet); font-size: .92rem; }
+    summary:hover strong { text-decoration: underline; text-underline-offset: .18em; }
+    .disclosure { display: grid; place-items: center; margin-block-start: .35rem; block-size: 1rem; }
+    .disclosure::before, .disclosure::after {
+      content: ""; grid-area: 1 / 1; inline-size: .7rem; block-size: 1.5px; background: var(--quiet);
+    }
+    .disclosure::after { transform: rotate(90deg); }
+    details[open] .disclosure::after { display: none; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1.5rem; }
+    .pair dt { margin-block-end: .3rem; font-size: .82rem; font-weight: 700; }
+    .pair dd, .decision p, .note p, .section-note { font-size: .94rem; line-height: 1.55; }
+    .pair dd, .decision p, .note p, .section-note { color: var(--quiet); }
+    .step-content, .note { padding: 16px; border-radius: var(--round); background: var(--surface); }
+    .step-content { margin-inline-start: 2.55rem; margin-block-end: .5rem; }
+    .entry { padding-block: 1rem; border-block-end: 1px solid var(--line); }
+    .entries { margin-block-start: .4rem; }
+    .entry h3 { margin-block-end: .6rem; }
+    .decision p { max-inline-size: 81ch; }
+    .section-note { margin-block-start: .6rem; }
+    .note { margin-block-start: 1rem; }
+    .note h3 { font-size: 1rem; margin-block-end: .45rem; }
+    code { font: .89em/1.5 var(--mono); color: var(--ink); }
+    main:focus:not(:focus-visible) { outline: 0; }
+    @media (max-width: 38rem) {
+      .pair { grid-template-columns: minmax(0, 1fr); }
+      .step-content { margin-inline-start: 2.35rem; }
+      summary { column-gap: .6rem; }
+    }
+    @media (max-width: 26rem) {
+      .masthead { gap: .25rem .5rem; }
+      .audit-stamp { font-size: .68rem; }
+      .section-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .7rem; }
+      .section-tabs a { min-block-size: 38px; }
+    }
+    @media print {
+      :root { color-scheme: light; --ink: #111; --quiet: #333; --line: #bbb; --surface: transparent; --leaf: #444; }
+      body { font-size: 10pt; }
+      .document { max-inline-size: none; }
+      nav, #toggle-all, .skip, .disclosure { display: none !important; }
+      .panel[hidden] { display: block !important; }
+      .panel { padding-block-start: 1.3rem; }
+      .milestones li, .entry, .note { break-inside: avoid; }
+      h2, h3 { break-after: avoid; }
+      .step-content { border: 1px solid var(--line); }
+      details::details-content { content-visibility: visible; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to roadmap content</a>
+  <div class="document">
+    <header class="intro">
+      <div class="masthead">
+        <span class="brand"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAVp0lEQVR4nO2dWXBVV3aGv73PdO+VhNDIjBgFCIQAMUkGZOMBd9J56lJXJe+uSiqdh37IU1eaduUlqUqqkk5ekuek0h26KpXqrrTdqeCWwchIgJEEAo2AwExGAwjpnnHvPJx7LxJGYGxdSdj6nySde885Wv/ea/1rrX3OFrw8BE1NBi0t4dMHiuvqlupkIL/GOV8JCNPQRWEkbn3aPfKlg83NBidOaEC91Dlf6rNTDd/cbJTd6tsjoEEIDml0mVa6BoGJRr/kuV8VaCEEQL+GMaH1p1qKU+CeGz7TMw68NBFfzUjxSSOAygM7lkWm8WdCix8KxDZhyNjeGrR6KfJfWQgpAIEQoLVGK/25EOK3oYr+cbS18xIwzWbPPdcLr9bUZNLSEpbU1xfLRPhjocWfSkMu00qjldJoHeXOI8S31v1Mg0aBjn9CSKSQwpDoSPnAv2uivx0+09XDcSTvo8l8+Fl4HgGC4wjeR1U07DyGkD8XhlGtogiUCjPG/m4Y/MWIB6IQpjRNdBQ9BPFXX5z57J8yxyUzuKSZDJgzfnnjruNI4wOEqFZBEKK1RgjzOd/9LkJkbKJVEIRaUywM+fOKxl2/XHKwphRQHD/+THs9awbkjF/WsOtfDct8T/lBBFp8Z1zMN4cGHUrLslQYtgdSHXt4umuUZ8yELxu0uVk+Mb7xngr8AIFcNP5LQYCwVBAEwjD2WUp+WLRvaxl8WR1ON2pTk8mJE1FZQ93PDMt8TwVBAMJ6+kuL+KoQlg7DQBrmPsd0fgFompun2fzJL83NBi0tYVlD7ZtSyp8qPwhBmHN9y98+CEuFQSBN863ygzuPc+JERHOzkT2aJUBQc0KXvFVfLJD/AgjQksWRP0sQpgrDSBjyJ+WHaus5cSLKBuWYgIzflxPhj6VlbtRRFC76/FmFQGsQ0tKR+Pv4T+9nDmRGeWFTfVnCD68gRCla5/6+iFmEJhKGNJRWR4fPdHxEc7MhaWoyAO344Y+kaZaj1CtXxxFCYBgGUoonP4uF+C9oEAKh9U8BAScyM6C5xiq7aXYLw9iAiuL0eoFDCBEbWQiCIODxRBrLMjENg8l0mkTCIZVIgBAopdB6xmrAXEMjUBq1ffhMV48J6PKhRK0w1QYdqQVfz5FSIjJGH0+7aK2pKCvhD94+wvffPkJhQZKTp9r46JN2rvQOorQmmXBwbBuxEMjQOpKWZarAfxfoEQAVB3f+hbCtnys/CDMp9YJC7FokURQxmXYJgpBllWXs3bWdNw8foHFvHevWrEQDkYpwpM3w+Bhn2jo4efosZ9o7GLp1hyiKSKWSOLYNWqO0nnsytI6EZRo6Cn/14ExnswAob6j7lTCNH+ggjBDCeNE55gJSCISUKKVwXQ/P91lSVEjtts0cPbKf7715mKrVKzCQpH0P1/Pj/BNQWmOZJgXJJBLBvZERzn12mZOn2/i49RxDt+5iGJJUMoFlWTEZSs1cspxdaIQQWqkhpLdDAKKsYedH0jCbdDi/BAghkFKC1ky6Hq7rkUw6bFq3hnePHuLdtw6xad0akpbDpO/i+T5a65xbmgoNKKVAayzLIpVIYCAZunOXjz89x8lTbZy7eJl7D0aQQlCQSmKZJipDRh6RIUCPukJvFcWHakvMUHQLKZdn5uOcyofY6PElXc8n7XpIIdhWvYE3XtvPG4f2UVuzmSWpQrzIx3U9lFLPNPpM0Bl3g9Y4tk3KSRIRMXTzDmfOdXDyVOymhkfHsC2LVDKBYRjx9/JDho45UG+LJQdrSi3MXiFl2VwSMDWYTqZdAKrWrKRxXx1HDx2gcX8dZUVL8XV8PIoihJA5sr4uskYVQuDYNknbQaG50jfIR6fb+Oh0O11X+nj46DGWZVKQSiKlRCsVkzg70EIKESr1bpaAHiFleb4JyBo9iiImJtNEkWJZRRn1dds4dvQ13nhtPxWlJWg0E+k0QRgis24pD8iNcCFIJRwSpkM68OgbvMHHrec5eaqN8x3dTEymcRybZML5yrPuRZcWUohI62N5J2BqMJ2YjI26pLCA/Xtq+f47Rzi4Zydr16xAIplw08QF2Njoc+kLldbojGtLOA62aTLpunRc7uHTc12cbrvAld5BwkjNxn3lCMiL5MwGU6UUaTdWKMmkw4E9tRw9vJ/DDfVs2bgOx7RJ+y7jjyfQOpabhjE/GkAKgZKSSClcz0OjSSWSHKjfiW3Z3Lh1m97+G4RhBLOYZeeFANfzmJx0SSUTVG9ax5GD9Rw9sp/6nTUkLQc3ioPtZDqNlDJvLuarIOuGpJQkEw4Jw+Hh5GPOX+zm5Kk2fn+mnat914iUoqggNVsuKIe8ELBp3RreOHyAY683smnDGoqLiohUnESlXfdJMJ2n0f6sQOwGPj391zndeoFf/66F7p4BXN8nYdux4aUgimZfEc06ARqorCijbns1a1ctZ2lREaGKSGfkI0LM5gz+6vc1gxS9eesuLZ+e47//5yMu9/Qz9vBxLuCmUkm0VnF9MspPmpaXIJxOx0lSRXkpbx05yLE3XqN+Vw3LSktRaCZdlyAIniReeUS29vO8ZOz+gxEMw5ii/zNGzx/yq4KmavyJydjPr129gsZ9dbx56AB7d29nWWkZgQ6naPzZIyNeL6ZyRrWEyb2RYdqfU47IY9L1LMyNDM1muVqD5/uk0x6GIalavYLvvXmYo0f2U7ttM8WpwhwZYRTFgfkl/dRUGZlMODiGzcPJx3Rd6ePkx2389v9OcWOhFOTmMg/IIjvCtdZ4vs/kpEsy4bB5Y1Wskg7vp7ammuJUIW7k5UoOz8t+n5VIuaFPd+8Av/mghVNnL9A7cIO065FKJRZOSXo+CJiKqXmC63o5tVGzZSN/9E4Thxr2UL2happkzY5uiF2MEEwrJfQMXo/7AKfauNTTz9jYIxzHJuE4uWstpKZMXhOxF15da6IoXjicVRtKKS73DHCh8wrFSzJl5ylJW8K0mfDTKKUpKkig0dy6fY/Wcx18ePIMJ1s+ZXz8MU4ygdRQVJDCdJ749gVk/GmYlxkwE77UeJlStvjDt4/QuG8XhQVJ2jsu85//9QGftH7Ggy+GKSovpvHofg69cwAn6XDhk046Wru4OXALpTROwsayrXixjZoXn/805tcFfRVMLdylXZcoUiyvLEcCg4M3WVK2hLoDOzjQVM+23VsoX1meWauvMG2L8dFxui9c5eKZLrovXOX+7S9QkcZJOli2Ga/e1Ip54mLhEyCEQEiBVpowCAmDENO2qKpew4HX97L/9T2UryhDSIHn+gR+EH8PgdIa0zRIJB2EFIw9eEhv1wAXWzvpOnuZ+7cfYBgSO2FjWjEZcyhBYaESkDU6GjzXw/cCnITNyqrl7G3aw77X61lZtRzbsXDTXmx0HT+x8qwaTdwRA9MysRM2hiG5f/sBXWcvc7G1k96uAcYePERIQSLpYJrZJkzep8UCIkCAzCzECPwAz/URUrB242rqGnZQ11DL+i1VpApTBH6A7/lopWc0+rOgM+4GDZZt4iQdVKS5f/uLaW5qfHQc0zZxEg7SkJlecV7ImH8CpJQgIAxCvLQPaJatrqRmz1Z2NdZSs2crRSVFhH6I53qoSL2U0WdC5pkuEGDZFk7CRivN0MAtOlov0dHaxbWeG0yMT2JaBolkIucKZzF4zw8BUsYLqVSkcNOxUUvKi9m0YyN7j+xmV0MtxWVL0Erjpj3iNQLiG7chZ8JUMpyEg+1YeK7P59dv09XWTceZTnq7BnHTLrZt4SSc2bLO3BEwNZi6aZcwiEgVJtm6q5r9b+xl2+5qKldVIIXIHUcw5z2CLBlCCmwnDs5e2mPgynV6LvZyqb2boYFbqNkpSee/I5Y1uu/5uWC6tW4zdY07qd1Xw+oNq7AcCy/tMfl4EnRsdGnMT3NGCAEyDty+F7vERMph2+5qbNvk3q373Lp2G/UqdMR8z8dLezhJh9XrV1G7v4a6xp1s3rEBJ2Hje0HuM0LmvyT9PDw98m3HZmJ8gt6uATrOdNFx9lKc0EWaZEHi1eiIraxawa7GWuoP72Jl1QoKilJESuGlPfyMyhFCIIz5UbxfDsQOgedza/BzLrVf4ezJdm703STwAizHIplK5op4s408EKBZWl7M+q3rqFhZQcGSAqIownf93D89H6nGs6RoFCke3Bmms+0yrb87y/W+ISYeTebUkZN0cuonX+WLvAThbGa6tGwJuxvr2Nu0m007NlJSXoxWGs/1CYMws/wkv2QoFbchn52MddHb2c/Y8EMMU+b0f26G5A/5VUFZFxMGEW7aRQpB5aqKjMbfSfXOjZSULyUMopzGn03lkx210oiNaloGow/G6O3s52Jr10IoR8yRDM0aVT/JcqUhqFxZyf7Xd1PXuJP1W6ooKEoRhhFe2iOKVO5Jl5f6j6YE02z1c2J8kms9N+g400nb7z/j/u37C6UgNz8dsWydJ/AD3LSHnbBZvW5lRiXVZsgoyEjXF5ccpidSsYLxvYAbfTc5e7KdS21XuHX9Nr7rk0g6C6kkPf8dsal5QlZtVG1ew4Gj+9ixfxur1q2cJllzZCBQOnYVuVKChluDn3PxTFdcSugdYuLRYyzbwnbsfJQSvinmvyOmM+tsbOeJ2rjee5O+S4MUFKVYv6WKusbaLyVtWmmSyQRaw4M7w3RfuMr5jz/j4iedTDyexE44CCCZSmJa8bujFpjxp2H+q6FTbybjblSk8FzvqbJFPTX1W0mkEvR19tPym0+41N7N2IMxCkuKqD1cy84ju7ASFr3tPfRd6OXe9btopbEcC9M2EYi8SsqXwPxXQ1+EbLU0JsNHRYrSyqUIBJ9fu0NRaRGbdm+mpmE763asZ+myktyjRqZlMvFoguudg/Se7+V61yCj90ZRkYpVTyYAK51979KcY+ETMDVOREFIGEaYlsny9SuoeW0HNQ01LK0sQUhB4AXEL3UBMqPcMA3sROz/x0fGuXl1iL5zPfRf7Gfs7gjCkNiOjWHG61MXO2JkjC4EGgg8n9ALsByb8tUVbD24jZrG7ZSvrsC0LQLXJ/RDdPzI1cwdMYjJcGyEIRm7O8LAxX56z/Vw8+oQ4yPjcR0oEZMxB0kYLCgCnuqIBV6AkILl65azaU81m+o3s3LjKhIFCcIgJPCCl+6ITXU3ph1nxCpSjN4b5XpXxk11DjLxaALTMrEcK98Z8fwTkJWUURjXiQBKV5SyrnYD1fXVrNu5gYIlBTmjz2pHTGsEAtOOja2V5t71u/Rd6KX/fB+3Bz7HfZzGsIxYVX1bOmJTVY6fCaxFpUWs3rKWbQdr2FxfTeHSQrTW+K5PlOmIiXx2xLRGAJZjYzoWgefz4OYX9H/WT9/52E35aT+eOY79anfEfNcjCiOcVIKq7evY3riDqh3rKVleghAydxzmtyNm2RaGZRC4Pp/3fc6Ny9cZ7Bjg3vW7sxWs56AjJmI1EngBoR8H07U169i8dwsbd22icm0lpmUSeAHeRPxMlhTz97hStiOmlc6tMbITDlU71mHaJiN3R7g/dA+evCV1VpAXAgI/IHB9LMemcm0lG3dvYnP9FlZvXYPl2ISZYOunM82ZTDyYD+TckIhHvuVYpB+nGbo6RP/5Hvov9HHv+j2UUjipWXtMNYe8EFC+qoLNe6vZemAb5asqSBYlc34/cIOF0RF7KhCHfsj9m/cZvNjP5dOXuHvtTrwazzJzhn9FOmJQVFrEqk2rKFlWmjN+Tj4K5me0zyBFx+6PMvBZP10fd3Ln2m3c8XSGFBs7ab+aHbHY74cUlhRSvW8L2w7WsHrLWopKi3IV0CjIr8LJImtAw3pOMjY6jiElVsKO9X/+i3dz0BHLaHzP9ZBCUrK8JNb4e7ewZttaikqXEIURQUaOziYZWUUjjdiohmkwPvKIm1dmLkdkq6ZzhDnsiIn49fahHydUUsZkbGvYTvXeLazYuJJEYRKVSci+bsI1TUY6FqZt4T5Oc2fgNr3nerjSepnRu6MotSAKcvPUERPiCRmuj+nYVK6pYOPuzbmSQ7IwmSuufaWO2NREyjYJg5C71+5w+fQlBjsGuD90n9DzsTJGXyAl6YXTEQu8IKc2lq9fwfZDO9iwaxMVayqmSdanO2IvKiWkH6exHAvLthY7Yl+6+pSOmOVYObVx99ptbvUMkShMsnLjSjbVV7Nx9+Zc0ua78Ruykk4SjWb07szFtILigicKJk9Puc8G5r8aOvVmMjNDRYrA9YmiJ2WLmsYdrK/dgOVY3Lxyg46WDm5232B8dF7Kyd8U8zsDZsK0XnE2+YkU/Rf66G27SnHlUizbYuTOMFqDnbBJFaWAuPY/SyuX5xQLioCp0EpnNmMil4mmH6eZVJM4BYlcLJjjTtasY8ESMBVZMqRhIIzp5LzqeCUIyEF/W8z+BAv6NcXfBSwSMM+QOlICvUjEfEBLLeW4KngkJL0iuy/fIvKN7LujH6lAXJWcPx8IwXDmwbNFAuYIWpM29MSIBNCKtkwpeJGAfENrJaRECDpH2vofZwgQp+KdUBf25g3fEujMcxKnASUBoXHOK6XuZ17UtjgL8gohdRShlP4dgKSpyRhpa3uE5tfSMATx9rSLyAu0EoYUOtI9I5F9nuNIScvrmWJK9HcqirzMHjKLsyAf0HEVVEn+hvPnA37fJCW8r2huNoZbL11F619K05SLsyAP0FoJw5BRGPaNLJn4D44jaWkJ46BbU6MBIbT8a62i8Ux3fHEWzC6UEEJI5E/4oN+ju/mpR9Yze6CXNdT9uWGZ/6z8IEAIa95u99sErUNpWWYUBieGWzt/OHW/+endr8z+8eUNdb+SlvmDKdvZLuLrQutImKahI3XN1/7eR8e6x6buMz9d97e0RBxHBoZ6T4VhuzBNC3QwH/f9rYDWkTAMQys9qkX4w0efdo9kj2Q/8qz+rwRU8aHaEkvJD6Vh7lNhEBDvLbwgnh97JaB1KAzD1JpRrfWx4daL7VNdTxbPynwVx4/Lh6e7RgOpjqko+lCaVryr9qI6ejE0Cq0jaZkm0Jczfma38qc//rwRnduAvqyh7mdCiJ8IKU0dRvHuaHG+sDgjstAo0FoYhoEQoNUvXN/90Xj71eFnjfwsnlf7UYDg+HE53NrxMyXVIa30/wpDSmEaBvGMCDOzQvHdkq1xENU6QusQ0LFdTEPDJR2pP/nik4t/PN5+dZjjx+VMxoevOoKnMFjRWPeORv4l6KPSMKSO3/MSv3Hku9JPyKyVFJnXK+v45eBdCPEPD0a9f6O72yce3Dm1M+OpXuKy2dmiAEqP7N4mA/22EBzSWu8FliBE2YLcR3m2EKeraKUeaZgU6E6Qp6WU/3v/kwttZGzzPJfzNF7eXPHJp7mcFfX1KZ2MCoJI1eoFuB3urCES2jC0CLTs0bZ6+LClY2za8TiPingJd/z/+fo9jvkTMtsAAAAASUVORK5CYII=" alt="" width="27" height="27">Scaffold Kit</span>
+        <span class="audit-stamp">v0.2.0 audit <span aria-hidden="true">/</span> <time datetime="2026-11-29">29 Nov 2026</time></span>
+      </div>
+      <h1>Expansion roadmap</h1>
+      <p class="lede">The local CLI now supports all five milestones. Expand one to see its scope and acceptance criteria. The coverage tab records the original 0.2.0 audit.</p>
+    </header>
+    <nav aria-label="Roadmap sections">
+      <div id="section-tabs" class="section-tabs">
+        <a id="tab-order" href="#build-order">Build order</a>
+        <a id="tab-coverage" href="#coverage">0.2.0 coverage</a>
+        <a id="tab-builder" href="#builder">Builder choices</a>
+        <a id="tab-backlog" href="#backlog">Backlog</a>
+      </div>
+    </nav>
+    <main id="content" tabindex="-1">
+      <section class="panel" id="build-order" aria-labelledby="order-title">
+        <div class="section-head">
+          <h2 id="order-title">Implemented in 0.3.0</h2>
+          <button type="button" id="toggle-all" aria-controls="milestones" hidden>Expand all</button>
+        </div>
+        <ol class="milestones" id="milestones" role="list">
+          <li>
+            <details>
+              <summary>
+                <span class="ordinal"><span class="sr-only">Priority </span>1</span>
+                <span class="step-intro">
+                  <strong>Releases for existing repos</strong>
+                  <span class="step-lead">Add tagged GitHub Releases, generated notes and optional assets to a repo you already maintain.</span>
+                </span>
+                <span class="disclosure" aria-hidden="true"></span>
+              </summary>
+              <dl class="step-content pair">
+                <div><dt>Deliverable</dt><dd>Offer a language-independent GitHub release setup for new and existing repos. Begin with maintainer-created version tags, generated release notes and optional build assets. Detect existing workflows, Changesets and Release Please before proposing changes. Use Scaffold Kit’s private tarball and checksum as the first real release assets.</dd></div>
+                <div><dt>Checks before shipping</dt><dd>Preview the exact patch in JS, Python and documentation-only fixtures. Preserve existing workflows, refuse conflicting paths and produce an empty second plan. Download the private release asset into a clean environment, verify its checksum and install it. <a href="https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes">GitHub release notes</a></dd></div>
+              </dl>
+            </details>
+          </li>
+          <li>
+            <details>
+              <summary>
+                <span class="ordinal"><span class="sr-only">Priority </span>2</span>
+                <span class="step-intro">
+                  <strong>Typed React and routing</strong>
+                  <span class="step-lead">Choose React Router or TanStack Router for a Vite app, or start a full-stack TanStack Start project.</span>
+                </span>
+                <span class="disclosure" aria-hidden="true"></span>
+              </summary>
+              <dl class="step-content pair">
+                <div><dt>Deliverable</dt><dd>Add a TypeScript option to the owned Vite React recipe. Offer router-free React, React Router and TanStack Router. Add TanStack Start through a pinned upstream starter with its own install and run instructions.</dd></div>
+                <div><dt>Checks before shipping</dt><dd>Typecheck and build each profile. Open a nested URL directly, refresh it, and navigate back. For Start, verify the initial HTML and call a server function in the production build.</dd></div>
+              </dl>
+            </details>
+          </li>
+          <li>
+            <details>
+              <summary>
+                <span class="ordinal"><span class="sr-only">Priority </span>3</span>
+                <span class="step-intro">
+                  <strong>Base UI, Radix and shadcn/ui</strong>
+                  <span class="step-lead">Use Base UI or Radix directly, or choose either as the component base for shadcn/ui.</span>
+                </span>
+                <span class="disclosure" aria-hidden="true"></span>
+              </summary>
+              <dl class="step-content pair">
+                <div><dt>Deliverable</dt><dd>Ship each direct primitive option and both shadcn bases on the verified React profile. Generate a working dialog, local component source where applicable, theme tokens and a guide for adding a second component. Extend to Start after exercising its server-rendered output.</dd></div>
+                <div><dt>Checks before shipping</dt><dd>Test keyboard open, focus trapping, Escape and focus return. Verify a production build, a custom theme surviving a later addition, and a second addition that makes no changes.</dd></div>
+              </dl>
+            </details>
+          </li>
+          <li>
+            <details>
+              <summary>
+                <span class="ordinal"><span class="sr-only">Priority </span>4</span>
+                <span class="step-intro">
+                  <strong>Production runtime choice</strong>
+                  <span class="step-lead">Choose what runs the API independently of what installs packages, starting with Hono on Bun.</span>
+                </span>
+                <span class="disclosure" aria-hidden="true"></span>
+              </summary>
+              <dl class="step-content pair">
+                <div><dt>Deliverable</dt><dd>Keep Node as the default JS API runtime. Add Hono on Bun first. Carry the runtime into dev, production, CI, Docker and <code>doctor</code>. Evaluate Deno and Cloudflare Workers as separate profiles with their own storage and deployment rules.</dd></div>
+                <div><dt>Checks before shipping</dt><dd>Install with a compatible manager, start the built app, assert the actual runtime in the running process and call its API. Exercise its database driver and deployment target before listing that combination. <a href="https://bun.com/docs/runtime/nodejs-compat">Bun compatibility</a> · <a href="https://developers.cloudflare.com/workers/runtime-apis/nodejs/">Workers compatibility</a></dd></div>
+              </dl>
+            </details>
+          </li>
+          <li>
+            <details>
+              <summary>
+                <span class="ordinal"><span class="sr-only">Priority </span>5</span>
+                <span class="step-intro">
+                  <strong>Team presets and more release policies</strong>
+                  <span class="step-lead">Share a pinned team stack and choose Release Please or Changesets for versioning.</span>
+                </span>
+                <span class="disclosure" aria-hidden="true"></span>
+              </summary>
+              <dl class="step-content pair">
+                <div><dt>Deliverable</dt><dd>Save personal defaults and share versioned team recipes. Let a team select Release Please for release PRs and changelogs, or Changesets for independently versioned JS packages. Add npm, PyPI or container publication as explicit follow-on choices.</dd></div>
+                <div><dt>Checks before shipping</dt><dd>Replay a pinned team preset in CI. Show with a diff what an override changes. In a multi-package fixture, advance only the intended packages and their affected dependents. <a href="https://github.com/googleapis/release-please">Release Please</a> · <a href="https://github.com/changesets/changesets">Changesets</a></dd></div>
+              </dl>
+            </details>
+          </li>
+        </ol>
+      </section>
+      <section class="panel" id="coverage" aria-labelledby="coverage-title">
+        <h2 id="coverage-title">What ships in 0.2.0</h2>
+        <p class="section-note">Audited on November 29, 2026 against the private <code>0.2.0</code> installer, catalog <code>2026-11-29.2</code>, and GitHub <code>main</code> at <a href="https://github.com/umararshad4/scaffold-kit/commit/84ec245c042ed74f3f55f5aed67882f002e007c1">84ec245</a>.</p>
+        <div class="entries">
+          <article class="entry">
+            <h3>Can I download a Scaffold Kit release?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>The private repo contains installable <code>0.1.0</code> and <code>0.2.0</code> archives. The <code>0.2.0</code> archive matches its recorded SHA-256.</dd></div>
+              <div><dt>Gap</dt><dd>GitHub reports zero tags, Releases and repository Actions workflows. Installation currently starts with a clone.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Can I give my own repo releases?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>New recipes can emit <code>.github/workflows/ci.yml</code> for frozen installs, builds and applicable tests.</dd></div>
+              <div><dt>Gap</dt><dd>No selectable release workflow, version bump, changelog, release asset or package publication.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Can I choose React or a router?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>React, Vue, Svelte, Preact, Solid and vanilla JavaScript are composable Vite frontends. Next.js, Nuxt, Astro and NestJS are separate upstream starters.</dd></div>
+              <div><dt>Gap</dt><dd>The composable web recipes generate JavaScript. TypeScript, React Router, TanStack Router and TanStack Start are missing as choices in that catalog. Start is also absent from the native starters.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Can I choose a component system?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>Web recipes support plain CSS or Tailwind. Existing Scaffold Kit web projects can add Tailwind later.</dd></div>
+              <div><dt>Gap</dt><dd>No Base UI, Radix Primitives, shadcn/ui, component registry or theme preset.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Can I use npm or Bun?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>Composable JS projects accept npm, pnpm, Yarn Modern and Bun. Standalone FastAPI uses Python with uv. A mixed workspace keeps both toolchains.</dd></div>
+              <div><dt>Gap</dt><dd>Generated JS APIs run on Node, including when Bun installs packages. The native JS starters target npm. There is no Bun, Deno or Workers server-runtime picker.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Can I bring my own app or preferences?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>Six built-in presets and saved JSON recipes support repeatable creation. Projects with <code>stackkit.json</code> can preview and apply Tailwind, SQLite and a catalog upgrade.</dd></div>
+              <div><dt>Gap</dt><dd>A regular Git repo cannot opt into one of those additions. Personal defaults, versioned team presets and a private preset registry are open.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>What else already works?</h3>
+            <dl class="pair">
+              <div><dt>Available in 0.2.0</dt><dd>Fastify, Express, Hono and FastAPI. SQLite and PostgreSQL, with Drizzle or SQLAlchemy on eligible stacks. Shared-token API auth, same-browser Yjs sync, single apps, workspaces, microfrontends and Docker, Netlify or Render configurations.</dd></div>
+              <div><dt>Gap</dt><dd>User accounts, production schema migrations, cross-device sync and generated Cloudflare deployments are open. Cloudflare hosts Scaffold Kit’s docs today.</dd></div>
+            </dl>
+          </article>
+        </div>
+        <aside class="note" aria-labelledby="evidence-title">
+          <h3 id="evidence-title">Audit evidence</h3>
+          <p>The archived CLI accepted all four package managers. A generated Bun-managed Fastify app still invoked <code>node</code> in its production start script. The packed CLI declined a Tailwind addition in an existing JS project without a recipe manifest. The 12 addition and upgrade tests passed. The recorded release evidence covers 44,072 rendered combinations and four full-stack fixtures that installed, built and served locally. Windows terminal coverage remains open. <a href="https://github.com/umararshad4/scaffold-kit/blob/84ec245c042ed74f3f55f5aed67882f002e007c1/src/catalog.mjs">Catalog</a> · <a href="https://github.com/umararshad4/scaffold-kit/blob/84ec245c042ed74f3f55f5aed67882f002e007c1/src/native.mjs">Native starters</a> · <a href="https://github.com/umararshad4/scaffold-kit/blob/84ec245c042ed74f3f55f5aed67882f002e007c1/dist/verification.json">Release evidence</a> · <a href="https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/catalog/">Hosted catalog</a></p>
+        </aside>
+      </section>
+      <section class="panel" id="builder" aria-labelledby="builder-title">
+        <h2 id="builder-title">How the proposed choices fit together</h2>
+        <div class="entries">
+          <article class="entry decision">
+            <h3>App type and routing</h3>
+            <p>A React + Vite app can start with no router, React Router or TanStack Router. A React + TanStack Start app already has TanStack Router and can use SSR and server functions. Skip the second router prompt for Start. Treat React Router’s framework mode as its own starter when supported. <a href="https://tanstack.com/start/latest/docs/framework/react/overview">TanStack Start</a> · <a href="https://tanstack.com/cli/latest/docs/cli-reference">TanStack CLI</a> · <a href="https://reactrouter.com/start/modes">React Router modes</a></p>
+          </article>
+          <article class="entry decision">
+            <h3>Styling and components</h3>
+            <p>Base UI or Radix Primitives can use the team’s own CSS. For shadcn/ui, ask which component base to use and include its Tailwind setup in the preview. Its CLI offers <code>base</code>, <code>radix</code> and <code>aria</code>. Start by verifying the first two. <a href="https://base-ui.com/react/overview/quick-start">Base UI</a> · <a href="https://www.radix-ui.com/primitives/docs/overview/introduction">Radix Primitives</a> · <a href="https://ui.shadcn.com/docs/cli">shadcn CLI</a> · <a href="https://ui.shadcn.com/docs/installation/vite">shadcn Vite setup</a></p>
+          </article>
+          <article class="entry decision">
+            <h3>Package manager and runtime</h3>
+            <p>Ask what installs packages and, for a server, what runs production code. <code>pnpm</code> + Node and <code>bun</code> + Node are both meaningful. A Bun runtime profile changes the server entry, tests and deployment configuration. A static site has no production JS server to select. <a href="https://bun.com/docs/pm/cli/install">Bun package manager</a> · <a href="https://hono.dev/docs/getting-started/bun">Hono on Bun</a></p>
+          </article>
+          <article class="entry decision">
+            <h3>Release destination</h3>
+            <p>A GitHub Release attaches notes and optional assets to a tag. An npm package, Python wheel or container image has a separate publication target and credentials. Let a private repo choose GitHub Releases alone. <a href="https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases">GitHub Releases</a></p>
+          </article>
+          <article class="entry decision">
+            <h3>Saved preferences</h3>
+            <p>Let a developer save a stack such as React, TypeScript, TanStack Router, shadcn with Base UI and pnpm. Show the resolved choices before creation. In an existing repo, start with its files and ask only about the requested addition.</p>
+          </article>
+        </div>
+      </section>
+      <section class="panel" id="backlog" aria-labelledby="backlog-title">
+        <h2 id="backlog-title">Other options worth adding</h2>
+        <div class="entries">
+          <article class="entry">
+            <h3>Frontend application tools</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>TanStack Query, forms and schema validation, URL state and i18n</dd></div>
+              <div><dt>First useful outcome</dt><dd>Submit a typed form, display a server error, retry successfully and refresh the cached view.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Shared design systems</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>CSS Modules, a styled library such as MUI or Mantine, icons, dark mode and a workspace UI package</dd></div>
+              <div><dt>First useful outcome</dt><dd>Change a theme token once and see the same accessible control update in two apps.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Quality and maintenance</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>ESLint or Biome, formatting, Vitest, Playwright, accessibility checks, Storybook and dependency updates</dd></div>
+              <div><dt>First useful outcome</dt><dd>The generated PR checks catch a broken user journey and a keyboard regression.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Identity and data</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>Sessions, OAuth/OIDC, team roles, tenant isolation, versioned database migrations, seeds and typed API clients</dd></div>
+              <div><dt>First useful outcome</dt><dd>Sign in, change a schema with existing rows, and verify that another tenant cannot read them.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Product services</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>Object storage, email, background jobs, cache, billing and webhooks</dd></div>
+              <div><dt>First useful outcome</dt><dd>Run one durable job locally. Retrying a webhook preserves the original business outcome.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Deployment and operations</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>Cloudflare Workers with D1/R2 where appropriate, Vercel, preview environments, typed environment variables, structured logs, traces and rollback</dd></div>
+              <div><dt>First useful outcome</dt><dd>Follow one request from a preview URL through storage and logs, then restore the previous version.</dd></div>
+            </dl>
+          </article>
+          <article class="entry">
+            <h3>Other teams and project types</h3>
+            <dl class="pair">
+              <div><dt>Candidates</dt><dd>SvelteKit, Angular, more backend ecosystems, package libraries, CLIs, Expo mobile and Tauri desktop</dd></div>
+              <div><dt>First useful outcome</dt><dd>Give each family a native starter and a platform-specific proof such as installing a library in a consumer or launching a packaged desktop app.</dd></div>
+            </dl>
+          </article>
+        </div>
+        <aside class="note" aria-labelledby="verification-title">
+          <h3 id="verification-title">How to verify a new integration</h3>
+          <p>Give every integration a versioned recipe with its supported frameworks and runtimes, files it owns, conflicts and a runnable check. Pin compatible stable upstream versions. Show whether a profile has reached generation, a frozen install, a production build, a local runtime check or a live deployment. Use the same compatibility rules in the terminal and the CLI. Keep presets at the top of the builder and explain why an unavailable option conflicts with the current project. <a href="https://github.com/umararshad4/scaffold-kit/blob/84ec245c042ed74f3f55f5aed67882f002e007c1/docs/project-scaffolding-toolkit.md">Original research and engineering roadmap</a></p>
+        </aside>
+      </section>
+    </main>
+  </div>
+  <script>
+    const tablist = document.getElementById('section-tabs');
+    const tabs = Array.from(tablist.querySelectorAll('a'));
+    const panels = tabs.map(tab => document.getElementById(tab.hash.slice(1)));
+    tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', 'Roadmap sections');
+
+    function selectTab(tab) {
+      tabs.forEach((item, index) => {
+        const active = item === tab;
+        item.setAttribute('aria-selected', String(active));
+        item.tabIndex = active ? 0 : -1;
+        panels[index].hidden = !active;
+      });
+    }
+
+    function selectFromLocation() {
+      const match = tabs.find(tab => tab.hash === location.hash);
+      if (match) selectTab(match);
+    }
+
+    function navigate(tab) {
+      selectTab(tab);
+      // An embedded preview can disallow history changes while allowing local tab navigation.
+      try { history.replaceState(null, '', tab.hash); } catch { /* Keep the current view. */ }
+    }
+
+    tabs.forEach((tab, index) => {
+      const panel = panels[index];
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panel.id);
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      panel.tabIndex = 0;
+      tab.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        navigate(tab);
+      });
+      tab.addEventListener('keydown', event => {
+        let next;
+        switch (event.key) {
+          case 'ArrowRight': next = (index + 1) % tabs.length; break;
+          case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+          case 'Home': next = 0; break;
+          case 'End': next = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        tabs[next].focus();
+        navigate(tabs[next]);
+      });
+    });
+    selectTab(tabs[0]);
+    selectFromLocation();
+    window.addEventListener('hashchange', selectFromLocation);
+
+    const steps = Array.from(document.querySelectorAll('#milestones details'));
+    const toggleAll = document.getElementById('toggle-all');
+    function updateToggle() {
+      const expanded = steps.every(step => step.open);
+      toggleAll.textContent = expanded ? 'Collapse all' : 'Expand all';
+      toggleAll.setAttribute('aria-expanded', String(expanded));
+    }
+    steps.forEach(step => step.addEventListener('toggle', updateToggle));
+    toggleAll.addEventListener('click', () => {
+      const open = !steps.every(step => step.open);
+      steps.forEach(step => { step.open = open; });
+      updateToggle();
+    });
+    updateToggle();
+    toggleAll.hidden = false;
+
+    let beforePrint;
+    window.addEventListener('beforeprint', () => {
+      if (beforePrint) return;
+      beforePrint = steps.map(step => step.open);
+      steps.forEach(step => { step.open = true; });
+    });
+    window.addEventListener('afterprint', () => {
+      if (!beforePrint) return;
+      steps.forEach((step, index) => { step.open = beforePrint[index]; });
+      beforePrint = undefined;
+      updateToggle();
+    });
+  </script>
+</body>
+</html>

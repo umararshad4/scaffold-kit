@@ -1,0 +1,11 @@
+:root {
+  --dialog-surface: white;
+  --dialog-text: #192526;
+  --dialog-scrim: rgb(12 25 25 / 45%);
+}
+.dialog-backdrop { position: fixed; inset: 0; background: var(--dialog-scrim); }
+.dialog-panel {
+  position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: min(28rem, calc(100% - 2rem)); padding: 1.5rem; border-radius: .75rem;
+  color: var(--dialog-text); background: var(--dialog-surface);
+}

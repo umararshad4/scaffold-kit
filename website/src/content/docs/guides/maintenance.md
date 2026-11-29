@@ -59,6 +59,10 @@ Keep `.scaffold-kit-add.sqlite` in the project directory. This local journal rec
 
 Each file is replaced atomically. Wait for the complete operation before building or committing the workspace.
 
+## Add release automation
+
+Use `scaffold-kit release .` to inspect a standalone release workflow in an existing repo. Follow the [release policy guide](/guides/delivery/#choose-a-release-policy) for tagged releases or a versioning PR.
+
 ## Upgrade the recorded catalog
 
 ```sh

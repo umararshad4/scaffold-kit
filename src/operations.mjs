@@ -24,7 +24,7 @@ function containerDir(relativeDir) {
 
 // Install project dependencies at the workspace root. The runtime can then
 // resolve both hoisted dependencies and pnpm's workspace symlinks.
-function nodeBuildStage(plan) {
+function nodeBuildStage(plan, bunRuntime = false) {
   const rootInputs = ['package.json', managers[plan.pm].lock];
   if (plan.pm === 'yarn') rootInputs.push('.yarnrc.yml');
   if (plan.pm === 'pnpm' && plan.architecture !== 'single') rootInputs.push('pnpm-workspace.yaml');
@@ -33,12 +33,16 @@ function nodeBuildStage(plan) {
   for (const directory of directories.filter(Boolean)) {
     manifests.push(`COPY ${directory}/package.json ${directory}/`);
   }
-  const installManager = plan.pm === 'bun'
-    ? `COPY --from=oven/bun:${plan.packageManagerVersion} /usr/local/bin/bun /usr/local/bin/bun`
-    : `RUN npm install --global --prefix /opt/scaffold-tools ${managerPackage(plan)}\nENV PATH="/opt/scaffold-tools/bin:$PATH"`;
+  const tools = [];
+  if (plan.pm === 'bun' || bunRuntime) {
+    tools.push(`COPY --from=oven/bun:${managers.bun.version} /usr/local/bin/bun /usr/local/bin/bun`);
+  }
+  if (plan.pm !== 'bun') {
+    tools.push(`RUN npm install --global --prefix /opt/scaffold-tools ${managerPackage(plan)}\nENV PATH="/opt/scaffold-tools/bin:$PATH"`);
+  }
   return `FROM ${nodeImage} AS dependencies
 WORKDIR /project
-${installManager}
+${tools.join('\n')}
 ${manifests.join('\n')}
 RUN ${lockedInstall(plan)}
 COPY . .
@@ -78,13 +82,13 @@ EXPOSE 3001
 CMD ["sh", "-c", "exec /opt/venv/bin/uvicorn main:app --host \\"$HOST\\" --port \\"$PORT\\""]
 `;
   }
-  return `${nodeBuildStage(plan)}WORKDIR ${containerDir(plan.apiDir)}
+  return `${nodeBuildStage(plan, plan.runtime === 'bun')}WORKDIR ${containerDir(plan.apiDir)}
 RUN ${plan.pm} run build
 RUN mkdir /data && chown node:node /data
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3001
 USER node
 EXPOSE 3001
-CMD ["node", "src/server.mjs"]
+CMD ${plan.runtime === 'bun' ? '["bun", "dist/server.mjs"]' : '["node", "src/server.mjs"]'}
 `;
 }
 
@@ -224,11 +228,12 @@ function workflow(plan) {
         with:
           node-version: '24'
           package-manager-cache: false`);
-    if (plan.pm === 'bun') {
+    if (plan.pm === 'bun' || plan.runtime === 'bun') {
       steps.push(`      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: '${plan.packageManagerVersion}'`);
-    } else {
+          bun-version: '${managers.bun.version}'`);
+    }
+    if (plan.pm !== 'bun') {
       steps.push(`      - name: Install selected package manager
         run: |
           npm install --prefix "$RUNNER_TEMP/scaffold-tools" --no-package-lock --no-save ${managerPackage(plan)}
@@ -283,6 +288,9 @@ function operationsGuide(plan) {
   const parts = ['# Operations', '## First install'];
   if (hasJavaScript(plan)) {
     parts.push(`From the project root run \`${plan.pm} install\` with ${plan.pm} ${plan.packageManagerVersion}. Commit \`${managers[plan.pm].lock}\`. Reproduce that installation with \`${lockedInstall(plan)}\`.`);
+  }
+  if (plan.runtime === 'bun') {
+    parts.push(`The Hono API uses Bun ${managers.bun.version}. Build the API with \`${plan.pm} run build\` and launch its production bundle with \`${plan.pm} run start\` from \`${plan.apiDir || '.'}\`. The health response identifies the active runtime.`);
   }
   if (plan.backend === 'fastapi') {
     const location = plan.apiDir ? ` from \`${plan.apiDir}\`` : ' from the project root';

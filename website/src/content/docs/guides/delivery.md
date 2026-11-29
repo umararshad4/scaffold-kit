@@ -18,6 +18,8 @@ curl -fsS http://127.0.0.1:3001/api/ready
 
 Health reports the process and framework. Readiness exercises the configured database. During full-stack development, Vite proxies `/api` to the backend. Change ports with `WEB_PORT` and `PORT`. Use `API_ORIGIN` to select the development API origin.
 
+For a Hono API on Bun, the build emits `dist/server.mjs` in the API directory. Start it with the selected package manager's `run start`. Docker and CI install the pinned Bun binary even when npm, pnpm or Yarn manages the dependencies.
+
 ## Docker Compose
 
 ```sh
@@ -41,6 +43,33 @@ Choose `--deploy render` with a backend-only recipe. Import `render.yaml` as a B
 ## Microfrontend hosting
 
 Build and publish the remote and host separately. Their build directories are `apps/remote/dist` and `apps/web/dist`. Allow requests from the host origin on the remote site. Before building the host, set `VITE_REMOTE_URL` to the trusted HTTPS URL of the remote module. Its code executes in the host page.
+
+## Choose a release policy
+
+For a new recipe, choose the release policy in the builder or pass `--release tags`, `--release release-please`, or `--release changesets` with `create`. From an existing repository root, preview the files for one policy. This also works in a repository created outside Scaffold Kit.
+
+```sh
+scaffold-kit release . --policy tags --json
+scaffold-kit release . --policy tags --apply
+```
+
+| Policy | When it runs | What it does |
+| --- | --- | --- |
+| `tags` | A maintainer pushes a version tag such as `v1.2.3` | Creates a GitHub Release with generated notes. Configured files from the tagged checkout are attached with SHA-256 checksums. |
+| `release-please` | Changes reach the default branch | Maintains a release PR from conventional commits and creates the release when the PR merges. |
+| `changesets` | Changes reach the default branch | Opens or updates a package-versioning PR for a JavaScript project. |
+
+Read the generated `SCAFFOLD-RELEASE.md`, inspect the workflow permissions, and commit the files to enable your selected policy on GitHub. Setup reports conflicting release automation before applying. For tag assets, list one repository-relative file per line in `.github/scaffold-release-assets.txt`. A `{version}` placeholder takes the tag version without its leading `v`.
+
+### Publication destinations
+
+A team that needs a registry artifact can request a separate publishing workflow during setup. For example, preview `scaffold-kit release . --policy tags --publish npm` in a publishable package. Each workflow is manually dispatched against a tag. Complete the destination setup in the generated guide before running it.
+
+| Destination | Required project files and service configuration |
+| --- | --- |
+| `npm` | Publishable root `package.json`, a committed `package-lock.json` or `npm-shrinkwrap.json`, and npm trusted publishing |
+| `pypi` | Root `pyproject.toml` and a PyPI trusted publisher |
+| `container` | Root `Dockerfile` and access to GitHub Container Registry |
 
 ## Continuous integration
 

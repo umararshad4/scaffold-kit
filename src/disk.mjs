@@ -134,6 +134,11 @@ export function diagnose(p, dir) {
       }
     }
     check('manager', available, detail);
+    if (p.runtime === 'bun') {
+      const runtime = p.pm === 'bun' ? v : version('bun', dir);
+      check('runtime', runtime === managers.bun.version,
+        'Bun ' + (runtime ?? 'missing') + ', API runtime requires ' + managers.bun.version);
+    }
     const lock = managers[p.pm].lock;
     check('lockfile', existsSync(join(dir, lock)), lock + ' is created by the first install');
     check('dependencies', existsSync(join(dir, 'node_modules')), 'Install JavaScript dependencies at the project root.');

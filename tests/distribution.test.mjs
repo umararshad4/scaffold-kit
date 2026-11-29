@@ -39,7 +39,7 @@ test('the packed private CLI installs offline and generates projects outside its
   const installed = JSON.parse(readFileSync(join(cwd, 'node_modules', packed.name, 'package.json')));
   assert.equal(installed.private, true);
   const exec = args => JSON.parse(npm(['run', '--silent', 'kit', '--', ...args, '--json']));
-  assert.deepEqual(exec(['native', 'list']).map(row => row.id).sort(), ['astro', 'nest', 'next', 'nuxt']);
+  assert.deepEqual(exec(['native', 'list']).map(row => row.id).sort(), ['astro', 'nest', 'next', 'nuxt', 'tanstack-start']);
   const options = ['example', '--preset', 'python-web', '--architecture', 'microfrontend', '--sync', 'yjs'];
   const plan = exec(['plan', ...options]);
   assert.equal(existsSync(join(cwd, 'example')), false);
@@ -47,4 +47,12 @@ test('the packed private CLI installs offline and generates projects outside its
   assert.deepEqual(generated.files, plan.files);
   assert.equal(JSON.parse(readFileSync(join(cwd, 'example/stackkit.json'))).backend, 'fastapi');
   assert.deepEqual(exec(['diff', 'example']), []);
+  const expanded = exec(['create', 'typed', '--backend', 'hono', '--runtime', 'bun', '--router', 'tanstack-router',
+    '--ui', 'shadcn-base', '--pm', 'pnpm', '--release', 'tags']);
+  assert.equal(expanded.stack.language, 'typescript');
+  assert.ok(expanded.files.includes('apps/web/src/components/ui/dialog.tsx'));
+  assert.deepEqual(exec(['release', 'typed']).changes, []);
+  exec(['preset', 'save', 'team.json', 'typed']);
+  assert.deepEqual(exec(['plan', 'typed-copy', '--config', 'team.json']).overrides, []);
+  assert.equal(exec(['native', 'plan', 'tanstack-start', 'start-app', '--ui', 'shadcn-radix']).example, '/status');
 });

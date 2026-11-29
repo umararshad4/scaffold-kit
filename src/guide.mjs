@@ -1,4 +1,4 @@
-import { catalogVersion, managers } from './catalog.mjs';
+import { previousCatalogVersion, managers } from './catalog.mjs';
 
 export function installSteps(plan) {
   const steps = [];
@@ -45,13 +45,18 @@ export function guide(p) {
     'Open this web app in two tabs on the same origin and browser profile. Add an item in either tab, check the other tab, then reload. Yjs exchanges changes over BroadcastChannel and y-indexeddb persists them in the browser. Cross-device sync needs a separate authenticated provider. A first visit while offline also needs an app-shell caching strategy.', '');
   if (p.orm !== 'none') out.push('The ' + p.orm + ' schema and example commands are described in [the API database guide](./' + apiPrefix + 'ORM.md).', '');
   if (p.orm !== 'none' && p.deploy === 'docker') {
-    const tool = p.python ? '/opt/venv/bin/python -m app.db' : 'node scripts/db.mjs';
+    const tool = p.python ? '/opt/venv/bin/python -m app.db' : (p.runtime === 'bun' ? 'bun' : 'node') + ' scripts/db.mjs';
     out.push('With Compose running, initialize the demo table and read its example from inside the API container:', '',
       code(['docker compose exec api ' + tool + ' init', 'docker compose exec api ' + tool + ' example']), '');
   }
   if (p.remoteDir) out.push('## Run and deploy the microfrontend', '',
     'The host and remote have separate build outputs in apps/web/dist and apps/remote/dist. Run the root dev command and open the host on port 5173. The remote listens on 5174. Stop the remote and reload the host to see the fallback.', '',
     'Publish the remote directory first. Allow the host origin to read its module using your static host’s CORS settings. Set VITE_REMOTE_URL to the trusted HTTPS URL ending in /remote.js when building the host. Deploy the host directory separately. Keep old remote versions available while older hosts reference them. The remote executes with the host page’s privileges.', '');
+  if (p.runtime === 'bun') out.push('## API runtime', '', 'Install Bun ' + managers.bun.version + ' for the Hono server. From the API directory run `' + p.pm + ' run build` followed by `' + p.pm + ' run start`.', '');
+  if (p.ui && p.ui !== 'none') out.push('Use the [component guide](./' + (p.webDir ? p.webDir + '/' : '') + 'UI.md) to customize the dialog and add another component.', '');
+  if (p.router && p.router !== 'none') out.push('Configure your static host to serve index.html for app routes such as /guide/routing.', '');
+  if (p.release && p.release !== 'none') out.push('See [SCAFFOLD-RELEASE.md](./SCAFFOLD-RELEASE.md) for your ' + p.release + ' release workflow.', '');
+  if (p.language === 'typescript') out.push('## React stack', '', 'This web app uses TypeScript. Router: ' + p.router + '. Components: ' + p.ui + '.', '');
   const checks = p.hasJs ? [p.pm + ' run build', ...(p.hasApi ? [p.pm + ' run test'] : [])]
     : ['uv run python -m compileall -q main.py app', 'uv run python -m unittest discover -s tests'];
   out.push('## Build and check', '', code(checks), '');
@@ -63,8 +68,8 @@ export function guide(p) {
   if (p.hasJs) out.push((p.pm === 'bun' ? 'Install Bun ' + p.packageManagerVersion + ' when the bun executable is missing. ' :
     'If your shell selects another version or has no ' + p.pm + ' shim, use Corepack. Install with corepack ' + p.pm + '@' +
     p.packageManagerVersion + ' install and start with corepack ' + p.pm + '@' + p.packageManagerVersion + ' run dev. ') +
-    (p.pm === 'yarn' ? 'This recipe selects Yarn Modern with the node-modules linker.' : p.pm === 'bun' && p.hasApi && !p.python ? 'Bun installs dependencies. The API scripts run Node.js.' : 'The packageManager field records the tested choice.'), '');
-  if (p.catalogVersion === catalogVersion) {
+    (p.pm === 'yarn' ? 'This recipe selects Yarn Modern with the node-modules linker.' : p.runtime === 'bun' ? 'The Hono API runs on Bun.' : p.pm === 'bun' && p.hasApi && !p.python ? 'Bun installs dependencies. The API scripts run Node.js.' : 'The packageManager field records the tested choice.'), '');
+  if (p.catalogVersion !== previousCatalogVersion) {
     out.push('## Maintain this project', '',
       'Use the locally installed Scaffold Kit CLI from this directory. Preview changes first, then repeat with --apply to write them.', '');
     if (p.hasWeb && p.style !== 'tailwind') out.push(code(['scaffold-kit add tailwind .']), '');
