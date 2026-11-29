@@ -19,7 +19,8 @@ test('upgrade replays the prior revision and merges its guide into an edited wor
   assert.doesNotMatch(original, /## Maintain this project/);
   writeFileSync(guide, original.replace('# sample', '# Our portal'));
   const preview = run('upgrade', 'sample');
-  assert.deepEqual(preview.changes.map(c => c.file), ['README.md', 'stackkit.json']);
+  assert.deepEqual(preview.conflicts, []);
+  for (const file of ['README.md', 'stackkit.json', 'apps/web/src/checklist.js']) assert.ok(preview.changes.some(change => change.file === file));
   assert.deepEqual(run('upgrade', 'sample', '--apply').changes, preview.changes);
   assert.match(readFileSync(guide, 'utf8'), /^# Our portal[\s\S]*## Maintain this project/);
   assert.equal(JSON.parse(readFileSync(join(dir, 'sample/stackkit.json'))).catalogVersion, catalogVersion);

@@ -145,6 +145,9 @@ function compose(plan) {
   }
   if (plan.backend !== 'none') {
     const settings = [];
+    if (plan.auth === 'session') settings.push(
+      '      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:?Set the server auth secret}"',
+      '      BETTER_AUTH_URL: "${BETTER_AUTH_URL:?Set the public application origin}"');
     if (plan.auth === 'bearer') settings.push('      APP_API_TOKEN: "\${APP_API_TOKEN:?Set APP_API_TOKEN for the private endpoint}"');
     if (plan.database === 'sqlite') {
       settings.push('      SQLITE_PATH: /data/app.sqlite');
@@ -301,6 +304,7 @@ function operationsGuide(plan) {
     if (plan.database === 'postgres') {
       parts.push('Before first boot, generate a URL-safe database password with \`openssl rand -hex 24\` and keep it in the root \`.env\` as \`POSTGRES_PASSWORD\`. Reuse it across restarts of this project’s database volume. The database is reachable by the API on the internal Compose network.');
     }
+    if (plan.auth === 'session') parts.push('Set `BETTER_AUTH_SECRET` and the public `BETTER_AUTH_URL` in the root .env or shell. Use HTTPS in production. Follow the API directory’s AUTH.md to initialize session storage on the persistent database volume with `docker compose run --rm api ' + plan.pm + ' run auth:migrate`.');
     if (plan.auth === 'bearer') parts.push('Set \`APP_API_TOKEN\` in the root \`.env\` or your shell before boot. Generate its value with \`openssl rand -hex 32\`. Keep it server-side.');
     parts.push('From the project root run \`docker compose up --build -d\`. Use \`docker compose logs\` for startup output and \`docker compose down\` to stop services and retain their volumes.');
     const origin = plan.frontend !== 'none' ? 'http://127.0.0.1:8080' : 'http://127.0.0.1:3001';

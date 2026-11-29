@@ -20,8 +20,11 @@ const profiles = [
 
 async function inspectPage(page, url, router, ui) {
   await page.goto(url);
-  await page.getByRole('button', { name: 'Count 0' }).click();
-  await page.getByRole('button', { name: 'Count 1' }).waitFor();
+  const item = page.getByRole('checkbox', { name: 'Build the project' });
+  await item.check();
+  await page.reload();
+  await item.waitFor();
+  assert.equal(await item.isChecked(), true);
   if (router !== 'none') {
     const deepLink = new URL('/guide/routing', url).href;
     await page.getByRole('link', { name: 'Routing guide' }).click();
@@ -29,7 +32,7 @@ async function inspectPage(page, url, router, ui) {
     await page.reload();
     await page.getByRole('heading', { name: 'Routing guide' }).waitFor();
     await page.goBack();
-    await page.getByRole('button', { name: 'Count 0' }).waitFor();
+    await item.waitFor();
     await page.goto(deepLink);
     await page.getByRole('heading', { name: 'Routing guide' }).waitFor();
     await page.getByRole('link', { name: 'Home', exact: true }).click();

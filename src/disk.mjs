@@ -79,8 +79,13 @@ function version(bin, cwd) {
   const r = command(bin, ['--version'], cwd);
   return r.status === 0 ? r.stdout.trim().split('\n').at(-1) : undefined;
 }
+export function compatibleManager(version, pinned) {
+  const actual = /^(\d+)\.(\d+)\.(\d+)$/.exec(version || '');
+  const [major, minor, patch] = pinned.split('.').map(Number);
+  return !!actual && Number(actual[1]) === major && (Number(actual[2]) > minor || (Number(actual[2]) === minor && Number(actual[3]) >= patch));
+}
 export function managerCommand(p, dir) {
-  if (version(p.pm, dir) === p.packageManagerVersion) return [p.pm];
+  if (compatibleManager(version(p.pm, dir), p.packageManagerVersion)) return [p.pm];
   if (p.pm !== 'bun' && version('corepack', dir)) return ['corepack', p.pm + '@' + p.packageManagerVersion];
   throw Error('Install ' + p.pm + ' ' + p.packageManagerVersion + (p.pm === 'bun' ? '.' : ', or install Corepack for pinned-tool execution.'));
 }
@@ -121,9 +126,10 @@ export function diagnose(p, dir) {
   function check(item, ok, detail) { checks.push({ item, ok: Boolean(ok), detail }); }
   const [major, minor] = process.versions.node.split('.').map(Number);
   check('node', major >= 26 || (major === 24 && minor >= 15), process.version + ' (requires ' + nodeRange + ')');
+  check('git', version('git', dir), 'Git is required for three-way merges during maintenance.');
   if (p.hasJs) {
     const v = version(p.pm, dir);
-    let available = v === p.packageManagerVersion;
+    let available = compatibleManager(v, p.packageManagerVersion);
     let detail = p.pm + ' ' + (v ?? 'missing') + ', recipe ' + p.packageManagerVersion;
     if (!available && p.pm !== 'bun') {
       const spec = p.pm + '@' + p.packageManagerVersion;
@@ -136,7 +142,7 @@ export function diagnose(p, dir) {
     check('manager', available, detail);
     if (p.runtime === 'bun') {
       const runtime = p.pm === 'bun' ? v : version('bun', dir);
-      check('runtime', runtime === managers.bun.version,
+      check('runtime', compatibleManager(runtime, managers.bun.version),
         'Bun ' + (runtime ?? 'missing') + ', API runtime requires ' + managers.bun.version);
     }
     const lock = managers[p.pm].lock;

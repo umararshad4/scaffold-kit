@@ -1,6 +1,7 @@
+import { nativeDifferences, readNativeProject } from './native-project.mjs';
 import { realpathSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { readProjectPlan, recipeChange } from './add.mjs';
+import { availableAdditions, readProjectPlan, recipeChange } from './add.mjs';
 import { releaseSetup } from './releases.mjs';
 import { catalogVersion } from './catalog.mjs';
 import { diagnose, differences } from './disk.mjs';
@@ -19,10 +20,13 @@ function overview(plan, directory) {
     ['Project', plan.name], ['Directory', directory], ['Catalog', plan.catalogVersion],
     ['Application', plan.mode], ['Layout', plan.architecture], ['Structure', plan.structure],
     ['Frontend', plan.frontend], ['Backend', plan.backend], ['Tools', toolsFor(plan)],
-    ...(plan.language ? [['Language', plan.language], ['Router', plan.router], ['Components', plan.ui]] : []),
+    ...(plan.language ? [['Language', plan.language]] : []),
+    ...(plan.router ? [['Router', plan.router], ['Components', plan.ui]] : []),
     ...(plan.runtime ? [['API runtime', plan.runtime]] : []),
     ['Styles', plan.style], ['Data', plan.database], ['ORM', plan.orm], ['Sync', plan.sync],
     ['Auth', plan.auth], ['Deployment', plan.deploy], ['CI', plan.ci ? 'GitHub Actions' : 'none'],
+    ...(plan.lint ? [['Lint', plan.lint], ['Web tests', plan.testing]] : []),
+    ...(plan.release ? [['Release', plan.release]] : []),
   ];
   return [...details.map(([key, value]) => key.padEnd(13) + value), '',
     ...installSteps(plan), devCommand(plan)];
@@ -34,10 +38,7 @@ function actions(plan) {
     option('drift', 'Inspect recipe drift', 'Find changed and missing recipe files'),
     option('doctor', 'Check environment', 'Check local tools, packages and locks'),
   ];
-  if (plan.hasWeb) items.push(option('tailwind', 'Tailwind CSS', plan.style === 'tailwind' ? 'Configured' : 'Preview the styling integration'));
-  if (plan.hasApi && plan.database !== 'postgres' && plan.deploy !== 'render') {
-    items.push(option('sqlite', 'SQLite database', plan.database === 'sqlite' ? 'Configured' : 'Preview a local database and readiness probe'));
-  }
+  items.push(...availableAdditions(plan));
   items.push(option('release', 'Release workflows', 'Review or add GitHub release automation'));
   items.push(option('catalog-upgrade', 'Catalog upgrade', plan.catalogVersion === catalogVersion ? 'On the current catalog' : 'Review the new catalog revision'));
   items.push(option('quit', 'Close workspace', 'Return to your shell'));
@@ -56,7 +57,7 @@ async function reviewChange(ui, dir, id, title) {
 
   const files = [
     ...conflicts.map(c => option(c.file, c.file, 'Conflict · ' + c.reason)),
-    ...changes.map(c => option(c.file, c.file, c.before === null ? 'New file' : 'Modified file')),
+    ...changes.map(c => option(c.file, c.file, c.before === null ? 'New file' : c.after === null ? 'Remove file' : 'Modified file')),
   ];
   const items = [...files];
   if (!conflicts.length) items.push(option('apply', interrupted ? 'Resume operation' : 'Apply changes', 'Confirm the reviewed plan'));
@@ -89,7 +90,8 @@ async function reviewChange(ui, dir, id, title) {
     ui.status({ section: title, title: 'Applying reviewed changes…' });
     const applied = change({ apply: true, reviewed: preview });
     const lines = [applied.changes.length + ' files updated.', id === 'release' ? 'Read SCAFFOLD-RELEASE.md for release instructions.' : 'Read README.md for the updated project instructions.'];
-    if (id === 'tailwind') lines.push('', 'Refresh the lockfile at the project root:', ...installSteps(readProjectPlan(dir)).slice(0, 1));
+    if (applied.changes.some(c => /(?:^|\/)(?:package\.json|pyproject\.toml)$/.test(c.file)))
+      lines.push('', 'Refresh the project lockfiles:', ...installSteps(readProjectPlan(dir)));
     await ui.read({ section: title, title: 'Changes applied', lines });
     return;
   }
@@ -98,6 +100,18 @@ async function reviewChange(ui, dir, id, title) {
 async function workspace(ui, dir) {
   let selected = 'overview';
   while (true) {
+    const native = readNativeProject(dir);
+    if (native) {
+      const picked = await ui.select({ section: native.framework, title: 'Manage official starter', items: [
+        option('details', 'Project details', native.generator), option('drift', 'Inspect generated files'),
+        option('doctor', 'Check environment'), option('quit', 'Close workspace')] });
+      if (picked === BACK || picked === 'quit') return;
+      const lines = picked === 'drift' ? nativeDifferences(dir, native).map(c => c.state + '  ' + c.file)
+        : picked === 'doctor' ? diagnose(native, dir).map(c => (c.ok ? 'OK  ' : 'CHECK  ') + c.detail)
+        : [dir, native.generator, native.pm + ' install', native.start, 'Configure releases with scaffold-kit release .'];
+      await ui.read({ section: native.framework, title: picked, lines: lines.length ? lines : ['Generated files match the initial snapshot.'] });
+      continue;
+    }
     const plan = readProjectPlan(dir);
     const items = actions(plan);
     const section = plan.name + ' / Workspace';

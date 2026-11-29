@@ -37,7 +37,7 @@ for (const mode of choices.mode) {
           }
           const dimensions = Object.entries({
             ...(js && { pm: choices.pm }), structure: choices.structure, style: web ? ['css', 'tailwind'] : ['none'],
-            orm: orms, auth: api ? choices.auth : ['none'], sync: web ? choices.sync : ['none'],
+            orm: orms, auth: api ? choices.auth.filter(choice => choice !== 'session' || backend === 'hono' && database === 'sqlite') : ['none'], sync: web ? choices.sync : ['none'],
             deploy: targets, ci: [false, true],
           });
           for (const options of combinations(dimensions)) {

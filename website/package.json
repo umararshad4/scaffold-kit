@@ -1,12 +1,12 @@
 {
   "name": "scaffold-kit-docs",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/check-site.mjs",
-    "preview": "astro preview",
+    "build": "astro build && node scripts/check-site.mjs && node scripts/build-worker.mjs",
+    "preview": "wrangler dev --local",
     "deploy": "npm run build && wrangler deploy",
     "check:browser": "node scripts/check-browser.mjs",
     "check:installer": "node scripts/check-installer.mjs"
@@ -19,6 +19,7 @@
     "astro": "7.4.13"
   },
   "devDependencies": {
-    "wrangler": "4.169.0"
+    "esbuild": "0.28.2",
+    "wrangler": "4.169.1"
   }
 }

@@ -230,3 +230,120 @@ test('a malformed package manifest blocks Tailwind before changing the project',
   assert.ok(JSON.parse(r.stdout).conflicts.some(c => c.file === 'package.json'));
   assert.deepEqual(snapshot(dir), before);
 });
+
+test('adding Drizzle preserves custom dependencies and scripts and refuses conflicting versions', t => {
+  const dir = project(t, '--mode', 'backend', '--backend', 'hono');
+  const pkg = JSON.parse(read(dir, 'package.json'));
+  pkg.dependencies['my-driver'] = 'file:../my-driver';
+  pkg.scripts['client:test'] = 'node test-client.mjs';
+  pkg.scripts['db:init'] = 'node custom-init.mjs';
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg, null, 2));
+  const before = snapshot(dir);
+  const conflict = run(dir, 'add', 'drizzle', '--json', '--apply');
+  assert.notEqual(conflict.status, 0);
+  assert.match(JSON.parse(conflict.stdout).conflicts[0].reason, /scripts.db:init/);
+  assert.deepEqual(snapshot(dir), before);
+  delete pkg.scripts['db:init'];
+  pkg.devDependencies = { pg: 'custom' };
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+  assert.match(JSON.parse(run(dir, 'add', 'drizzle', '--json').stdout).conflicts[0].reason, /pg/);
+  delete pkg.devDependencies.pg;
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg));
+  const preview = add(dir, 'drizzle');
+  assert.deepEqual(preview.changes, add(dir, 'drizzle', '--apply').changes);
+  const changed = JSON.parse(read(dir, 'package.json'));
+  assert.ok(changed.dependencies.pg && changed.dependencies['drizzle-orm']);
+  assert.equal(changed.dependencies['my-driver'], 'file:../my-driver');
+  assert.equal(changed.scripts['client:test'], pkg.scripts['client:test']);
+  assert.ok(changed.scripts['db:init']);
+  assert.deepEqual(add(dir, 'drizzle').changes, []);
+});
+
+test('Python dependency additions merge by requirement name, preserve formatting, and refuse conflicting pins', t => {
+  const dir = project(t, '--mode', 'backend', '--backend', 'fastapi');
+  const before = read(dir, 'pyproject.toml');
+  const edit = before.replace('dependencies = [', 'dependencies = [\n    "example-lib>=2",  # team choice');
+  writeFileSync(join(dir, 'pyproject.toml'), edit.replace('"example-lib>=2"', '"PSYCOPG[binary]~=3.0"'));
+  const conflict = run(dir, 'add', 'postgres', '--apply', '--json');
+  assert.notEqual(conflict.status, 0);
+  assert.match(JSON.parse(conflict.stdout).conflicts[0].reason, /psycopg/i);
+  writeFileSync(join(dir, 'pyproject.toml'), edit);
+  add(dir, 'postgres', '--apply');
+  add(dir, 'sqlalchemy', '--apply');
+  assert.ok(read(dir, 'pyproject.toml').includes('"example-lib>=2",  # team choice'));
+  assert.match(read(dir, 'pyproject.toml'), /psycopg\[binary\]/);
+  assert.match(read(dir, 'pyproject.toml'), /SQLAlchemy/);
+  assert.deepEqual(add(dir, 'sqlalchemy').changes, []);
+});
+
+test('Docker, CI and bearer authentication additions reproduce the corresponding workspace', t => {
+  const dir = project(t, '--preset', 'fullstack');
+  for (const id of ['auth', 'docker', 'ci']) {
+    const preview = add(dir, id);
+    assert.ok(preview.changes.length > 0);
+    assert.deepEqual(preview.changes, add(dir, id, '--apply').changes);
+    assert.deepEqual(add(dir, id).changes, []);
+  }
+  assert.deepEqual(JSON.parse(run(dir, 'diff', '--json').stdout), []);
+  const stack = JSON.parse(read(dir, 'stackkit.json'));
+  assert.equal(stack.auth, 'bearer');
+  assert.equal(stack.deploy, 'docker');
+  assert.equal(stack.ci, true);
+});
+
+test('adding shadcn previews the JSX-to-TSX migration, guards edited files and replays cleanly', t => {
+  const dir = project(t, '--preset', 'web', '--language', 'javascript');
+  const entry = join(dir, 'src/main.jsx');
+  const body = readFileSync(entry, 'utf8');
+  appendFileSync(entry, '\n// local entry point\n');
+  const before = snapshot(dir);
+  const conflict = run(dir, 'add', 'shadcn', '--apply', '--json');
+  assert.notEqual(conflict.status, 0);
+  assert.ok(JSON.parse(conflict.stdout).conflicts.some(c => c.file === 'src/main.jsx' && c.reason.includes('removed')));
+  assert.deepEqual(snapshot(dir), before);
+  writeFileSync(entry, body);
+  const preview = add(dir, 'shadcn');
+  assert.equal(preview.changes.find(c => c.file === 'src/main.jsx').after, null);
+  const patch = preview.changes.map(c => c.diff).join('');
+  const checked = spawnSync('git', ['apply', '--check', '-'], { cwd: dir, input: patch, encoding: 'utf8' });
+  assert.equal(checked.status, 0, checked.stderr);
+  add(dir, 'shadcn', '--apply');
+  assert.deepEqual(JSON.parse(run(dir, 'diff', '--json').stdout), []);
+  assert.equal(lstatSync(entry, { throwIfNoEntry: false }), undefined);
+  assert.equal(JSON.parse(read(dir, 'stackkit.json')).ui, 'shadcn-radix');
+  assert.deepEqual(add(dir, 'shadcn-radix', '--apply').changes, []);
+  const applied = snapshot(dir);
+  assert.notEqual(run(dir, 'add', 'shadcn-base', '--apply').status, 0);
+  assert.deepEqual(snapshot(dir), applied);
+});
+
+test('tooling additions install runnable scripts and preserve unrelated developer dependencies', t => {
+  const dir = project(t, '--preset', 'web');
+  let manifest = JSON.parse(read(dir, 'package.json'));
+  manifest.scripts['test:e2e'] = 'node tests/e2e.js';
+  manifest.devDependencies['team-helper'] = 'file:./tools/helper';
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest, null, 2));
+  for (const feature of ['biome', 'vitest']) {
+    const preview = add(dir, feature);
+    assert.ok(preview.changes.some(c => c.file === 'package.json'), feature);
+    add(dir, feature, '--apply');
+    assert.deepEqual(add(dir, feature).changes, []);
+  }
+  manifest = JSON.parse(read(dir, 'package.json'));
+  assert.ok(manifest.devDependencies['@biomejs/biome'] && manifest.devDependencies.vitest);
+  assert.equal(manifest.scripts['test:e2e'], 'node tests/e2e.js');
+  assert.equal(manifest.devDependencies['team-helper'], 'file:./tools/helper');
+  assert.ok(Object.values(manifest.scripts).some(cmd => cmd.includes('vitest')));
+});
+
+test('Ruff addition retains existing Python development tools', t => {
+  const dir = project(t, '--mode', 'backend', '--backend', 'fastapi');
+  const file = 'pyproject.toml';
+  const custom = read(dir, file).replace('dev = [', 'dev = ["ipython", ');
+  writeFileSync(join(dir, file), custom);
+  const result = add(dir, 'ruff', '--apply');
+  assert.ok(result.changes.some(c => c.file.endsWith('pyproject.toml')));
+  assert.match(read(dir, file), /"ruff==/i);
+  assert.match(read(dir, file), /"ipython"/);
+  assert.deepEqual(add(dir, 'ruff').changes, []);
+});

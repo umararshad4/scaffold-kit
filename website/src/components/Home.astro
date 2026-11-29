@@ -1,20 +1,155 @@
 ---
 import { Icon } from '@astrojs/starlight/components';
-import InstallCommand from './InstallCommand.astro';
-import StackDirectory from './StackDirectory.astro';
+import { directory, names } from '../../../src/directory.mjs';
+import { choices, resolvePlan } from '../../../src/catalog.mjs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+// Load the generator from its checkout so import.meta.url continues to locate its templates during prerendering.
+const { render } = await import(/* @vite-ignore */ pathToFileURL(resolve('../src/project.mjs')).href);
+import { starter, runnerCommand } from '../lib/compose.mjs';
+import pkg from '../../../package.json';
+const initial = resolvePlan(starter);
+const count = Object.keys(render(initial)).length;
+const marks = { react: "seti:react", svelte: "seti:svelte", vue: "seti:vue", solid: "solidjs", npm: "npm", pnpm: "pnpm", bun: "bun", node: "node", typescript: "seti:typescript", javascript: "seti:javascript", prisma: "seti:prisma", docker: "seti:docker" } as const;
+const rows = directory.flatMap(g => g.rows);
+const parts = [
+  { id: 'stack', label: 'Stack', icon: 'window', fields: ['mode','frontend','backend','runtime','pm'] },
+  { id: 'web', label: 'Frontend', icon: 'puzzle', fields: ['language','router','ui','style','sync'] },
+  { id: 'data', label: 'Data & access', icon: 'database', fields: ['database','orm','auth'] },
+  { id: 'project', label: 'Project', icon: 'list-format', fields: ['architecture','structure'] },
+  { id: 'delivery', label: 'Delivery', icon: 'code-branch', fields: ['deploy','release','ci'] },
+] as const;
+const extras = Object.keys(choices).filter(key => !parts.some(p => p.fields.includes(key as never)));
+const inputGroups = parts.map(p => ({...p, fields: p.id === 'project' ? [...p.fields,...extras] : p.fields}));
 ---
-<p class="intro">Choose a frontend, an API, or both. Review the stack in your terminal before creating any files.</p>
-<InstallCommand />
-<nav class="next not-content" aria-label="Getting started guides">
-  <a href="/guides/builder/">Walk through the builder <Icon name="right-arrow" size="1rem" /></a>
-  <a href="/guides/quickstart/">Install options</a>
-</nav>
-<h2 id="supported-stacks">Supported stacks</h2>
-<StackDirectory />
+<kit-composer class="landing not-content" data-labels={JSON.stringify(names)}>
+  <section class="launch">
+    <div class="intro">
+      <h1 id="_top">Compose your<br /><em>full stack.</em></h1>
+      <p>Pair your web framework with a Node, Bun or Python API. Inspect the files before you create them. Review the diff when your stack changes.</p>
+      <div class="install-bar"><span aria-hidden="true">❯</span><code>npm create {pkg.name.replace('create-', '')}@latest</code>
+        <button type="button" data-copy="install" aria-label="Copy launch command"><Icon name="document" size="1.05rem" /></button></div>
+      <div class="links"><a class="primary" href="#composer">Compose a stack <span aria-hidden="true">↓</span></a><a href="/guides/quickstart/">Install guide <span aria-hidden="true">↗</span></a></div>
+    </div>
+    <div class="console" role="region" aria-label="Interactive terminal preview">
+      <div class="console-title"><span class="led"></span><strong>scaffold-kit</strong><span>recipe preview</span></div>
+      <div class="terminal-body">
+        <div class="terminal-prompt"><span>❯</span> scaffold-kit plan atlas</div>
+        <dl>
+          <dt>Web</dt><dd data-summary="frontend">React</dd>
+          <dt>API</dt><dd data-summary="backend">FastAPI / Python</dd>
+          <dt>Packages</dt><dd data-summary="pm">pnpm + uv</dd>
+          <dt>Data</dt><dd data-summary="database">SQLite</dd>
+        </dl>
+        <div class="terminal-result"><span>✓</span> <span data-count>{count} files planned</span></div>
+      </div>
+      <div class="example-bar" role="group" aria-label="Try a stack">
+        <button data-example="python" aria-pressed="true">React + Python</button><button data-example="hono" aria-pressed="false">Hono + Bun</button><button data-example="web" aria-pressed="false">Svelte + Yjs</button>
+      </div>
+    </div>
+  </section>
+  <section id="composer" class="workbench" aria-labelledby="compose-title">
+    <header class="composer-title">
+      <div><h2 id="compose-title">Stack composer</h2><p>Choose your tools and inspect the project they generate.</p></div>
+      <a href="/reference/catalog/">Full catalog <span aria-hidden="true">↗</span></a>
+    </header>
+    <noscript><p>Enable JavaScript to customize this preview, or run the launch command above in your terminal.</p></noscript>
+    <div class="bench">
+      <div class="controls">
+        <div class="section-tabs" role="group" aria-label="Recipe settings">
+          {inputGroups.map((p,i) => <button data-part={p.id} aria-pressed={i===0}><Icon name={p.icon} size=".95rem" />{p.label}</button>)}
+        </div>
+        {inputGroups.map((part, i) => <div class="settings" data-section={part.id} hidden={i>0}>
+          {part.id === 'stack' && <form class="name-row" data-name-form>
+            <label for="project-name">Project directory</label>
+            <input id="project-name" value={initial.stack.name} maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" required />
+            <button type="submit">Apply</button>
+          </form>}
+          {part.fields.map(key => {
+            const row = rows.find(r => r.id===key);
+            return <fieldset data-field={key}><legend>{row?.label ?? key}</legend>
+              <div>{(row?.options ?? (choices[key] ?? []).map(value => ({value,label:value}))).map(option =>
+                <button type="button" data-value={option.value} aria-pressed={String(initial.stack[key])===option.value}>{marks[option.value] && <Icon name={marks[option.value]} size="1rem" />}{option.label}</button>)}</div>
+            </fieldset>;
+          })}
+        </div>)}
+        <p class="notice" data-notice role="status"></p>
+      </div>
+      <aside class="output" aria-label="Resolved project">
+        <div class="out-head"><strong>Project preview</strong><button data-copy="link" aria-label="Share this recipe"><Icon name="link" size=".95rem" /> Share</button></div>
+        <div class="file-tabs" role="group" aria-label="Preview view"><button data-view="files" aria-pressed="true">Files</button><button data-view="changes" aria-pressed="false">Changes from starter</button></div>
+        <div class="file-list" data-files role="region" aria-label="Generated file tree" tabindex="0"></div>
+        <p class="preview-status" data-status role="status">Loading file preview…</p>
+        <button data-retry hidden>Retry preview</button>
+        <div class="cmd-title"><strong>Create this project</strong><button data-copy="command">Copy</button></div>
+        <code class="recipe-command" data-command>{runnerCommand(initial.stack)}</code>
+      </aside>
+    </div>
+    <p class="after">Already have a project? <a href="/guides/maintenance/">Review a day-two addition</a> or <a href="/guides/delivery/#choose-a-release-policy">set up releases</a>.</p>
+  </section>
+</kit-composer>
+<script>
+ import '../lib/composer-ui.mjs';
+</script>
 <style>
-  .intro { max-width: 48rem; margin: 0 0 1.05rem; color: var(--sl-color-gray-2); font-size: 1.07rem; line-height: 1.55; }
-  .next { display: flex; flex-wrap: wrap; gap: .65rem 1.2rem; align-items: center; margin-top: .65rem; }
-  .next a { display: inline-flex; align-items: center; gap: .4rem; color: var(--link); font-size: .86rem; font-weight: 580; padding: .2rem 0; text-decoration: none; }
-  .next a:hover { text-decoration: underline; }
-  h2 { font-size: 1.8rem; line-height: 1.2; margin: 1.65rem 0 .8rem; }
+  .landing { display:block; }
+  .launch { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.91fr);align-items:center;gap:clamp(2rem,6vw,6rem);padding:clamp(2.2rem,4.5vw,4rem) 0; }
+  h1,h2,p,dl,dd {margin:0}
+  h1 {font:730 clamp(3rem,5.2vw,4.65rem)/.93 Bricolage,var(--sl-font);letter-spacing:-.065em;color:var(--sl-color-white)}
+  h1 em { font-style:normal;color:var(--link) }
+  .intro>p {margin:1.15rem 0 1.25rem;max-width:36rem;line-height:1.55;font-size:1.06rem;color:var(--sl-color-gray-2)}
+  .install-bar {display:inline-flex;align-items:center;gap:.65rem;padding:.45rem .6rem .45rem .85rem;border:1px solid var(--line-control);border-radius:.4rem;background:var(--surface);max-width:100%}
+  .install-bar code,.terminal-prompt,.console dl,.terminal-result,.recipe-command,.file-list {font-family:var(--sl-font-system-mono);font-size:.85rem}
+  .install-bar code {min-width:0;overflow:auto;white-space:nowrap}
+  .install-bar>span {color:var(--link)}
+  button {font:inherit;cursor:pointer;background:none;color:inherit;border:0}
+  .install-bar button {display:grid;place-items:center;min-width:2rem;min-height:2rem;color:var(--link)}
+  .links {display:flex;align-items:center;flex-wrap:wrap;gap:1.2rem;margin-top:1rem}
+  a {color:var(--link);font-weight:560;text-decoration:none} a:hover {text-decoration:underline}
+  .primary {color:var(--paper);background:var(--sl-color-white);border-radius:.4rem;padding:.58rem .95rem}
+  .console {border-radius:.8rem;overflow:hidden;background:#111719;color:#dee9e6;border:1px solid #3a4a48;box-shadow:0 13px 35px -21px #10251f7a}
+  .console-title,.example-bar,.terminal-result,.out-head,.cmd-title,.composer-title {display:flex;align-items:center;gap:.55rem}
+  .console-title {background:#263234;padding:.7rem 1.15rem;font-size:.8rem;border-bottom:1px solid #40504e}
+  .console-title>span:last-child {margin-left:auto;color:#becbc8}
+  .led { width:.48rem;height:.48rem;border-radius:50%;background:#9ae0bc }
+  .terminal-body {padding:1.2rem 1.6rem}
+  .terminal-prompt {color:#f3f9f7}.terminal-prompt span,.terminal-result {color:#9de4bd}
+  .console dl {display:grid;grid-template-columns:5.7rem minmax(0,1fr);gap:.3rem .5rem;margin:1rem 0;color:#e5eeeb}.console dt {color:#a6b9b4}
+  .example-bar {border-top:1px solid #394947;flex-wrap:wrap;padding:.5rem .75rem;gap:.15rem}
+  .example-bar button {font-size:.78rem;color:#b9cac5;border-radius:.3rem;padding:.35rem .55rem}.example-bar [aria-pressed=true]{background:#32453c;color:#b1f3cb}
+  .workbench {padding:1.5rem 0 2rem;border-top:2px solid var(--sl-color-white);scroll-margin-top:5rem}
+  h2 {font:660 clamp(1.8rem,3vw,2.65rem)/1.15 Bricolage,var(--sl-font);letter-spacing:-.045em}
+  .composer-title {justify-content:space-between;flex-wrap:wrap;align-items:flex-end;margin-bottom:1.1rem}
+  .composer-title p,.after {font-size:.91rem;color:var(--sl-color-gray-3);margin-top:.32rem}
+  .composer-title>a,.links>a {font-size:.87rem}
+  .bench {display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);border:1px solid var(--line-control);border-radius:.6rem;overflow:hidden}
+  .controls {padding:1.05rem;min-width:0;background:var(--paper)}
+  .section-tabs,.file-tabs {display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:1px solid var(--line);padding-bottom:.6rem}
+  .section-tabs button,.file-tabs button,.out-head button,.cmd-title button {display:inline-flex;align-items:center;gap:.25rem;font-size:.79rem;padding:.37rem .48rem;border-radius:.3rem;color:var(--sl-color-gray-2)}
+  .section-tabs button[aria-pressed=true],.file-tabs button[aria-pressed=true] {color:var(--sl-color-accent-high);background:var(--sl-color-accent-low);font-weight:620}
+  .name-row {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-top:.85rem}
+  .name-row label {font-size:.84rem;font-weight:620}
+  .name-row input {background:var(--surface);color:var(--sl-color-white);border:1px solid var(--line-control);border-radius:.32rem;font: .82rem var(--sl-font-system-mono);padding:.34rem .5rem;width:10rem;max-width:100%}
+  .name-row button {color:var(--link);font-size:.8rem}
+  fieldset {padding:0;border:0;margin:.85rem 0 0}
+  legend,.out-head strong,.cmd-title strong {font-size:.87rem;font-weight:640;color:var(--sl-color-white)}
+  fieldset div {display:flex;flex-wrap:wrap;gap:.33rem;margin-top:.35rem}
+  fieldset button {display:inline-flex;align-items:center;gap:.32rem;font-size:.83rem;line-height:1.4;border:1px solid var(--line-control);border-radius:.35rem;padding:.36rem .6rem}
+  fieldset button[aria-pressed=true] {background:var(--sl-color-accent-low);color:var(--sl-color-accent-high);border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link)}
+  fieldset button[aria-disabled=true] {color:var(--sl-color-gray-3);border-style:dashed}
+  button:hover:not([aria-pressed=true]) {text-decoration:underline}
+  .output {background:var(--surface);border-left:1px solid var(--line-control);min-width:0;padding:1.05rem}
+  .out-head,.cmd-title {justify-content:space-between}
+  .out-head button,.cmd-title button,.after a {color:var(--link)}
+  .file-tabs {margin:.7rem 0 .25rem}
+  .file-list {overflow:auto;height:11rem;font-size:.78rem;line-height:1.65;scrollbar-width:thin}
+  .file-list :global(ul) {margin:0;padding:0 0 0 .85rem;list-style:none;border-left:1px solid var(--line)}.file-list :global(summary) {cursor:pointer}
+  .file-list :global(li){overflow-wrap:anywhere}
+  .preview-status,.notice {font-size:.78rem;color:var(--sl-color-gray-3);margin-top:.6rem}.notice:empty{display:none}
+  .cmd-title {border-top:1px solid var(--line-control);margin-top:.75rem;padding-top:.55rem}
+  .recipe-command {display:block;font-size:.78rem;overflow:auto;line-height:1.6;padding:.4rem 0}
+  .after {margin:1rem 0}
+  @media(max-width:31rem){.install-bar code{white-space:normal}.install-bar>span{display:none}.install-bar{width:100%;justify-content:space-between}.install-bar code{font-size:.8rem}}
+  @media (max-width:48rem){.launch,.bench{grid-template-columns:minmax(0,1fr)}.launch>*{min-width:0}.launch{gap:1.5rem;padding-block:2rem}.output{border-left:0;border-top:1px solid var(--line-control)}.terminal-body{padding:1rem}.workbench{padding-top:1.2rem}.example-bar button{flex:1}.controls,.output{padding:.85rem}.after a{display:inline-block}}
+@media(max-width:24rem){h1{font-size:2.45rem}.install-bar{gap:.35rem;padding:.4rem}.install-bar code{font-size:.76rem}}
 </style>

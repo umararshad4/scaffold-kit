@@ -1,21 +1,26 @@
 # Scaffold Kit
 
-Create a web app, an API or a full-stack workspace. Pick frameworks, runtimes and libraries in the terminal, review the files, then generate a project you own.
+Compose, inspect and safely evolve a web app, API or mixed JavaScript/Python workspace. Preview the files before creation and review patches when adding integrations.
 
-[Scaffold Kit documentation](https://scaffold-kit-docs.mumararshad4444.workers.dev/)
+[Documentation](https://scaffold-kit-docs.mumararshad4444.workers.dev/) · [Stack catalog](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/catalog/)
 
-## Install and open the builder
+## Create a project
 
-```sh
-curl -fsSL https://scaffold-kit-docs.mumararshad4444.workers.dev/install.cjs | node
-```
-
-Use `curl.exe` on Windows. Requires Node.js 24.15+ on 24.x or 26+, npm, and `gh` signed in with access to this private repository. The installer verifies the release checksum. Run `scaffold-kit` to return to the builder.
+Run the interactive builder with Node.js 22.13 or newer.
 
 ```sh
-scaffold-kit list
-scaffold-kit plan portal --preset web --router tanstack-router --ui shadcn-base
-scaffold-kit create portal --preset web --router tanstack-router --ui shadcn-base
+npm create @king4red/scaffold-kit@latest
 ```
 
-[Stack catalog](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/catalog/) · [Install guide](https://scaffold-kit-docs.mumararshad4444.workers.dev/guides/quickstart/) · [CLI reference](https://scaffold-kit-docs.mumararshad4444.workers.dev/reference/commands/)
+Choose a frontend, API, runtime and package manager. Inspect the file plan, then generate the project. The generated README includes its runtime requirements and start command.
+
+## Manage a project
+
+```sh
+npm install --global @king4red/create-scaffold-kit
+scaffold-kit plan portal --preset python-web --orm sqlalchemy --json
+scaffold-kit create portal --preset python-web --git
+scaffold-kit add docker portal
+```
+
+The last command previews the changes. Add `--apply` to write them. You can also install the downloaded release archive with `npm install --global ./<archive>.tgz`.

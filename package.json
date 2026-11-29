@@ -1,24 +1,22 @@
 {
-  "name": "scaffold-kit-local",
-  "version": "0.4.0",
+  "name": "@king4red/create-scaffold-kit",
+  "version": "0.5.0",
   "description": "Compose and verify frontend, backend, and full-stack starters locally.",
-  "private": true,
   "homepage": "https://scaffold-kit-docs.mumararshad4444.workers.dev/",
   "type": "module",
   "engines": {
-    "node": "^24.15.0 || >=26.0.0"
+    "node": ">=22.13.0"
   },
   "files": [
     "cli.mjs",
+    "create.mjs",
     "src/*.mjs",
     "templates/",
-    "docs/*.md",
-    "scripts/*.mjs",
-    "scripts/check-wizard-pty.py",
-    "tests/*.test.mjs"
+    "SKILL.md"
   ],
   "bin": {
-    "scaffold-kit": "./cli.mjs"
+    "scaffold-kit": "./cli.mjs",
+    "create-scaffold-kit": "./create.mjs"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
@@ -26,6 +24,13 @@
     "check:catalog": "node scripts/check-catalog.mjs",
     "smoke": "node scripts/smoke.mjs",
     "check:react": "node scripts/check-react-profiles.mjs",
-    "check:start": "node scripts/check-start.mjs"
-  }
+    "check:start": "node scripts/check-start.mjs",
+    "check:api": "node scripts/check-typed-api.mjs",
+    "check:frameworks": "node scripts/check-web-workspaces.mjs"
+  },
+  "license": "UNLICENSED",
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": "./src/sdk.mjs"
 }

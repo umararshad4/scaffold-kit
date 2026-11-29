@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { posix as path } from 'node:path';
+import { catalogVersion } from './catalog.mjs';
+import { workspaceView } from './workbench.mjs';
+import { panelComponent } from './web-panels.mjs';
 import { reactProfile } from './react.mjs';
 
 const viteVersion = '8.4.0';
@@ -71,7 +74,7 @@ function hostConfig(plan, framework) {
   if (framework.plugin) {
     const importName = plan.frontend === 'svelte' ? '{ svelte }' : plan.frontend;
     imports.push(`import ${importName} from '${framework.plugin}';`);
-    const vueElements = plan.frontend === 'vue'
+    const vueElements = plan.frontend === 'vue' && plan.catalogVersion !== catalogVersion
       ? "{ template: { compilerOptions: { isCustomElement: tag => tag.startsWith('kit-') } } }"
       : '';
     plugins.push(`${plan.frontend}(${vueElements})`);
@@ -186,6 +189,36 @@ function hostIndex(name, entry) {
 `;
 }
 
+function vanillaWorkspace(plan, file, panels) {
+  const shared = file.startsWith('pages/') ? '../' : '../../';
+  const healthPanel = `    <section>
+      <h2>API connection</h2>
+      <p role="status" data-health></p>
+      <button type="button" data-refresh>Check connection</button>
+    </section>
+`;
+  const healthSetup = `
+  const status = root.querySelector('[data-health]');
+  const refresh = root.querySelector('[data-refresh]');
+  async function check() {
+    refresh.disabled = true;
+    status.textContent = 'Checking connection…';
+    status.textContent = await apiStatus();
+    refresh.disabled = false;
+  }
+  refresh.addEventListener('click', check);
+  void check();
+`;
+  return template('workspace/Home.js')
+    .replace('__SHARED__', shared)
+    .replace('__HEALTH_IMPORT__', plan.hasApi ? "import { apiStatus } from '" + shared + "health.js';\n" : '')
+    .replace('__PROJECT__', plan.name)
+    .replace('__CONTEXT__', plan.hasApi ? plan.backend + ' API' : 'Web workspace')
+    .replace('__HEALTH_PANEL__', plan.hasApi ? healthPanel : '')
+    .replace('__PANELS__', panels.map(panel => '    <' + panel.element + '></' + panel.element + '>\n').join(''))
+    .replace('__HEALTH_SETUP__', plan.hasApi ? healthSetup : '');
+}
+
 export function webFiles(plan) {
   if (plan.frontend === 'none') return {};
   const framework = frameworks[plan.frontend];
@@ -193,15 +226,25 @@ export function webFiles(plan) {
   const write = (location, content) => { files[path.join(plan.webDir, location)] = content; };
   const directory = plan.structure === 'feature' ? 'features/home' : 'pages';
   const typed = plan.frontend === 'react' && plan.language === 'typescript';
-  const home = `${directory}/Home.${typed ? 'tsx' : framework.extension}`;
-  const entry = typed ? 'main.tsx' : framework.extension === 'jsx' ? 'main.jsx' : 'main.js';
-  const panels = integrations(plan);
-  const profile = typed ? reactProfile(plan, home, panels) : undefined;
+  const modern = plan.catalogVersion === catalogVersion;
+  const typedWeb = modern && plan.language === 'typescript';
+  const home = `${directory}/Home.${(typed || typedWeb && framework.extension === 'jsx') ? 'tsx' : framework.extension}`;
+  const entry = typed || typedWeb && framework.extension === 'jsx' ? 'main.tsx' : typedWeb ? 'main.ts' : framework.extension === 'jsx' ? 'main.jsx' : 'main.js';
+  const panels = integrations(plan).filter(p => !modern || p.element !== 'kit-api-status');
+  const profile = typed ? reactProfile(plan, home, modern ? [] : panels) : undefined;
   const appImport = profile?.routed ? "import AppRouter from './router';" : `import Home from './${home}';`;
   const imports = [framework.entryImport, appImport, "import './styles.css';"];
   for (const panel of panels) {
-    imports.push(`import './${panel.source}';`);
-    write('src/' + panel.source, template(panel.template).replaceAll('__PROJECT__', plan.name));
+    if (modern && plan.frontend !== 'vanilla') {
+      panel.name = panel.element === 'kit-shared-list' ? 'SharedList' : 'RemotePanel';
+      panel.component = path.join(path.dirname(panel.source), panel.name + '.' + home.split('.').at(-1));
+      write('src/' + panel.component, panelComponent(plan, panel.template.slice(0, -3)));
+      write('src/' + panel.source, template('workspace/' + panel.template).replaceAll('__PROJECT__', plan.name));
+      if (typedWeb) write('src/' + panel.source.replace(/\.js$/, '.d.ts'), template('workspace/' + panel.template.replace(/\.js$/, '.d.ts')));
+    } else {
+      imports.push(`import './${panel.source}';`);
+      write('src/' + panel.source, template(panel.template).replaceAll('__PROJECT__', plan.name));
+    }
   }
   const dependencies = { ...framework.dependencies, ...profile?.dependencies };
   const devDependencies = { ...framework.devDependencies, ...profile?.devDependencies };
@@ -213,10 +256,32 @@ export function webFiles(plan) {
   write('package.json', packageFile(plan, 'web', dependencies, devDependencies));
   write('index.html', hostIndex(plan.name, entry));
   write('vite.config.js', hostConfig(plan, framework));
-  const mount = typed ? `const root = document.getElementById('app');\nif (!root) throw Error('Missing app container');\ncreateRoot(root).render(<${profile.routed ? 'AppRouter' : 'Home'} />);` : framework.mount;
+  const mount = typed ? `const root = document.getElementById('app');\nif (!root) throw Error('Missing app container');\ncreateRoot(root).render(<${profile.routed ? 'AppRouter' : 'Home'} />);` : typedWeb ? framework.mount.replace("document.querySelector('#app')", "document.getElementById('app')!") : framework.mount;
   write('src/' + entry, imports.filter(Boolean).join('\n') + '\n\n' + mount + '\n');
-  write('src/' + home, homeView(plan, framework, home, panels));
-  const css = template('base.css');
+  const view = !modern ? homeView(plan, framework, home, panels) : plan.frontend === 'vanilla'
+    ? vanillaWorkspace(plan, home, panels) : workspaceView(plan, home, panels);
+  write('src/' + home, view);
+  if (modern) {
+    write('src/checklist.js', template('workspace/checklist.js').replace('__PROJECT__', plan.name));
+    if (typedWeb) write('src/checklist.d.ts', 'export interface Item { label: string; done: boolean }\nexport function loadChecklist(): Item[];\nexport function toggleItem(items: Item[], index: number): Item[];\n');
+    if (plan.hasApi) {
+      write('src/health.js', template('workspace/health.js'));
+      if (typedWeb) write('src/health.d.ts', 'export function apiStatus(): Promise<string>;\n');
+    }
+  }
+  if (typedWeb && !typed) {
+    const pkg = JSON.parse(files[path.join(plan.webDir, 'package.json')]);
+    pkg.devDependencies.typescript = plan.frontend === 'svelte' ? '6.0.3' : '7.0.2';
+    const tool = { vue: 'vue-tsc', svelte: 'svelte-check' }[plan.frontend];
+    if (tool) pkg.devDependencies[tool] = tool === 'vue-tsc' ? '3.3.14' : '4.7.8';
+    pkg.scripts.typecheck = tool === 'svelte-check' ? 'svelte-check --tsconfig ./tsconfig.json' : (tool || 'tsc') + ' --noEmit';
+    pkg.scripts.build = pkg.scripts.typecheck + ' && vite build';
+    write('package.json', JSON.stringify(pkg, null, 2) + '\n');
+    write('tsconfig.json', JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler',
+      jsx: plan.frontend === 'solid' ? 'preserve' : 'react-jsx', jsxImportSource: plan.frontend === 'solid' ? '@solidjs/web' : plan.frontend,
+      allowImportingTsExtensions: true, strict: true, skipLibCheck: true, types: ['vite/client'], noEmit: true }, include: ['src'] }, null, 2) + '\n');
+  }
+  const css = template(modern ? 'workspace/theme.css' : 'base.css');
   let styles = (tailwind ? tailwindStyles : '') + css;
   if (profile?.theme) styles = '@import "tailwindcss";\n' + profile.theme + '\n@layer base {\n' + css + '}\n';
   if (profile?.routed) styles += '\nnav[aria-label="Pages"] { display: flex; gap: 1.25rem; padding: 1rem; }\n';

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { nativeDifferences, nativeManifest, readNativeProject } from './src/native-project.mjs';
+import { shellWord } from './src/recipe-command.mjs';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -20,7 +23,7 @@ Existing projects
   install [dir]                         Install or retry from stackkit.json
   doctor [dir] [--json]                 Check tools, dependencies and lockfiles
   diff [dir] [--json]                   Find changed or missing recipe files
-  add tailwind|sqlite [dir]             Preview an integration. Use --apply to write it.
+  add <integration> [dir]             Preview an integration from scaffold-kit list. Use --apply to write.
   upgrade [dir]                         Preview a catalog upgrade. Use --apply to write it.
   Add --json to add or upgrade for machine-readable file diffs.
 
@@ -42,8 +45,10 @@ Recipe options for create and plan
   --ui none|base-ui|radix|shadcn-base|shadcn-radix     --runtime node|bun
   --architecture single|workspace|microfrontend   --structure feature|layered
   --database none|sqlite|postgres       --orm none|drizzle|sqlalchemy
-  --style css|tailwind                  --sync none|yjs       --auth none|bearer
+  --style css|tailwind                  --sync none|yjs       --auth none|bearer|session
   --deploy none|docker|netlify|render   --ci / --no-ci        --preset <name>
+  --lint none|biome|ruff     --testing none|vitest     --git (create only)
+  --catalog-version <id>     Replay a supported revision
   --config <recipe.json>                --name <slug>        --json
   --wizard (interactive)                --yes (defaults)     --install (create only)
   Aliases: --package-manager for --pm, --db for --database, monorepo for workspace.
@@ -55,14 +60,14 @@ Examples
 
 Use arrows and Enter to choose, Left or Shift+Tab to go back, and Esc to cancel.
 Planning and file generation run offline. Installation and native generators fetch packages.`;
-const control = ['preset', 'config', 'json', 'yes', 'wizard', 'install'];
-const options = Object.fromEntries([...Object.keys(choices), 'name', 'preset', 'config', 'db', 'package-manager'].map(key => [key, { type: 'string' }]));
-for (const key of ['ci', 'json', 'yes', 'wizard', 'install']) options[key] = { type: 'boolean' };
+const control = ['git', 'preset', 'config', 'json', 'yes', 'wizard', 'install'];
+const options = Object.fromEntries([...Object.keys(choices), 'name', 'preset', 'config', 'db', 'package-manager', 'catalog-version'].map(key => [key, { type: 'string' }]));
+for (const key of ['ci', 'json', 'yes', 'wizard', 'install', 'git']) options[key] = { type: 'boolean' };
 const pretty = value => JSON.stringify(value, null, 2);
 
 async function main(args) {
   const tty = process.stdin.isTTY && process.stdout.isTTY;
-  if (!args.length && tty) args = existsSync('stackkit.json') ? ['manage'] : ['create', '--wizard'];
+  if (!args.length && tty) args = (existsSync('stackkit.json') || existsSync(nativeManifest)) ? ['manage'] : ['create', '--wizard'];
   const [cmd, ...rest] = args;
   if (cmd === '--version' && !rest.length) {
     console.log(JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version);
@@ -92,6 +97,7 @@ async function main(args) {
   if (!['plan', 'create', 'list', 'install', 'doctor', 'diff'].includes(cmd)) throw Error('Unknown command ' + cmd + '. Run --help.');
   const creating = cmd === 'plan' || cmd === 'create';
   if (!creating && Object.keys(values).some(k => k !== 'json')) throw Error(cmd + ' reads the saved stack. Only --json is accepted.');
+  if (values.git && cmd !== 'create') throw Error('--git requires create.');
   if (values.install && cmd !== 'create') throw Error('--install is available on create. Planning never installs dependencies.');
   if (cmd === 'list') {
     const { directory, directoryLines } = await import('./src/directory.mjs');
@@ -101,9 +107,11 @@ async function main(args) {
   }
   if (!creating) {
     const dir = resolve(positionals[0] ?? '.');
-    const p = resolvePlan(readConfig(join(dir, 'stackkit.json')));
+    const native = readNativeProject(dir);
+    const p = native || resolvePlan(readConfig(join(dir, 'stackkit.json')));
     if (cmd === 'install') {
-      const start = devCommand(p, install(p, dir));
+      const launcher = install(p, dir);
+      const start = native ? native.start : devCommand(p, launcher);
       console.log(values.json ? pretty({ directory: dir, installed: true, start }) : 'Installed. Start with: ' + start);
       return;
     }
@@ -113,13 +121,13 @@ async function main(args) {
       if (checks.some(c => !c.ok)) process.exitCode = 1;
       return;
     }
-    const drift = differences(dir, render(p));
+    const drift = native ? nativeDifferences(dir, native) : differences(dir, render(p));
     console.log(values.json ? pretty(drift) : drift.length ? drift.map(d => d.state + '  ' + d.file).join('\n') : 'Recipe-owned files match this catalog.');
     if (drift.length) process.exitCode = 1;
     return;
   }
   if (values.preset && values.preset !== 'personal' && !Object.hasOwn(presets, values.preset)) throw Error('Unknown preset. Choose ' + Object.keys(presets).join(', ') + '.');
-  for (const [alias, key] of [['db', 'database'], ['package-manager', 'pm']]) {
+  for (const [alias, key] of [['catalog-version', 'catalogVersion'], ['db', 'database'], ['package-manager', 'pm']]) {
     if (values[alias] === undefined) continue;
     if (values[key] !== undefined) throw Error('Choose one of --' + alias + ' and --' + key + '.');
     values[key] = values[alias];
@@ -154,6 +162,7 @@ async function main(args) {
     if (selection.native) {
       const { nativeCommand } = await import('./src/native.mjs');
       return nativeCommand([cmd, selection.native.id, selection.native.destination,
+        '--pm', selection.native.packageManager,
         ...(selection.native.ui ? ['--ui', selection.native.ui] : []),
         ...(selection.install ? ['--install'] : [])]);
     }
@@ -181,11 +190,13 @@ async function main(args) {
       [p.name + ' · ' + p.mode + ' · ' + p.architecture, pretty(p.stack), ...(result.overrides?.length ? ['Preset overrides', pretty(result.overrides)] : []), '', ...result.files, '', 'Install: ' + result.install.join(' then '), 'Start: ' + result.start].join('\n'));
     return;
   }
+  if (values.git) execFileSync('git', ['--version'], { stdio: 'ignore' });
   createDirectory(dir, files);
+  if (values.git) execFileSync('git', ['init', '--quiet'], { cwd: dir });
   if (installRequested) result.start = devCommand(p, install(p, dir));
   if (values.json) console.log(pretty(result));
   else {
-    const lines = ['Created ' + dir + ' (' + result.files.length + ' files).', 'Open ' + join(dir, 'README.md') + '.', '', 'From the project directory:'];
+    const lines = ['Created ' + dir + ' (' + result.files.length + ' files).', 'Open ' + join(dir, 'README.md') + '.', '', 'Next steps', 'cd ' + shellWord(dir)];
     if (!installRequested) lines.push(...result.install);
     lines.push(result.start);
     console.log(lines.join('\n'));

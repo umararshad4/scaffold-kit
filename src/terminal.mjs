@@ -14,7 +14,7 @@ function palette(depth) {
   return {
     accent: code(depth >= 8 ? '1;38;5;79' : '1;36'), bold: code('1'), quiet: code('2'), error: code('1;33'),
     added: code(depth >= 8 ? '38;5;114' : '32'), removed: code(depth >= 8 ? '38;5;210' : '31'),
-    active: code(depth >= 8 ? '1;38;5;158;48;5;23' : '1;30;46'),
+    active: code(depth >= 8 ? '1;38;5;158' : '1;36'),
   };
 }
 
@@ -37,19 +37,29 @@ function plainTerminal({ input, output, title }) {
     return text === ':back' ? BACK : text;
   }
   return {
-    async select({ section, title, items, selected, details }) {
-      write('\n' + clean(section) + ' / ' + clean(title));
+    async select(spec) {
+      const { section, title, selected, details } = spec;
+      let items = spec.items;
       const index = Math.max(0, items.findIndex(o => o.value === selected));
-      if (details) for (const line of details(items[index].value)) write(clean(line));
-      items.forEach((o, i) => write((i + 1) + '. ' + clean(o.label) + (o.hint ? ' — ' + clean(o.hint) : '')));
+      const show = () => {
+        write('\n' + clean(section) + ' / ' + clean(title));
+        if (details) for (const line of details(items[index].value)) write(clean(line));
+        items.forEach((o, i) => write((i + 1) + '. ' + (spec.toggle ? (o.checked ? '[x] ' : '[ ] ') : '') +
+          clean(o.label) + (o.disabled || o.hint ? ' — ' + clean(o.disabled || o.hint) : '')));
+        if (spec.command) write(clean(spec.command(items[index].value)));
+      };
+      show();
       while (true) {
-        const value = await ask('Choice [' + (index + 1) + '] ');
+        const value = await ask(spec.toggle ? 'Toggle number or name; Enter to continue ' : 'Choice [' + (index + 1) + '] ');
         if (value === BACK) return BACK;
-        if (!value) return items[index].value;
-        const option = /^\d+$/.test(value) ? items[Number(value) - 1] :
+        if (!value && spec.toggle) return true;
+        const option = !value ? items[index] : /^\d+$/.test(value) ? items[Number(value) - 1] :
           items.find(o => String(o.value).toLowerCase() === value.toLowerCase() || o.label.toLowerCase() === value.toLowerCase());
-        if (option) return option.value;
-        write('Choose a listed number or name.');
+        if (!option) { write('Choose a listed number or name.'); continue; }
+        if (option.disabled) { write(clean(option.disabled)); continue; }
+        if (!spec.toggle) return option.value;
+        items = spec.toggle(option.value);
+        show();
       }
     },
     async text({ title, initial = '', placeholder, validate }) {
@@ -125,6 +135,11 @@ export function openTerminal({ title, input = process.stdin, output = process.st
       header.push(inner >= 32 ? gap + paint.accent(brand) + spacing + paint.quiet(section) : line(brand, paint.accent));
       if (tall) header.push(line('─'.repeat(inner), paint.quiet));
     }
+    if (spec.stage && height >= 14) {
+      const stages = ['Stack', 'Runtime', 'Add-ons', 'Review'];
+      const rail = stages.map((name, i) => (i + 1 === spec.stage ? '◆ ' : i + 1 < spec.stage ? '✓ ' : '○ ') + name);
+      header.push(line(inner >= 42 ? rail.join('  ›  ') : spec.stage + '/4  ' + stages[spec.stage - 1], paint.accent));
+    }
     if (height >= 10) header.push(line(spec.section || '', paint.quiet));
     header.push(line(spec.title, paint.bold));
     if (tall) header.push('');
@@ -133,15 +148,29 @@ export function openTerminal({ title, input = process.stdin, output = process.st
       return;
     }
     const foot = [];
-    const hint = screen.kind === 'select' ? screen.options[screen.index]?.hint : spec.hint;
+    const focused = screen.kind === 'select' ? screen.options[screen.index] : null;
+    if (spec.command && height >= 10) {
+      const command = spec.command(focused?.value);
+      const rows = [''];
+      for (const token of clean(command).split(' ')) {
+        const last = rows.length - 1;
+        if (rows[last] && rows[last].length + token.length + 1 > inner - 2) rows.push(token);
+        else rows[last] += (rows[last] ? ' ' : '') + token;
+      }
+      const budget = Math.min(rows.length, height >= 20 ? 3 : 1);
+      for (let i = 0; i < budget; i++) foot.push(line((i ? '  ' : '$ ') + rows[i] +
+        (i + 1 === budget && budget < rows.length ? '…' : ''), paint.accent));
+    }
+    const hint = focused?.disabled || focused?.hint || spec.hint;
     if (screen.error || hint) foot.push(line(screen.error || hint, screen.error ? paint.error : x => x));
     if (tall) foot.push(line('─'.repeat(inner), paint.quiet));
     const filtering = screen.kind === 'select' && screen.search !== null;
-    const keys = filtering ? 'Type to filter · ↑↓ move · Enter select · Esc clear · Ctrl+C cancel'
+    const keys = spec.toggle ? '↑↓ move · Space toggle · Enter continue · type to filter · Esc ' + (filtering ? 'clear' : 'cancel')
+      : filtering ? 'Type to filter · ↑↓ move · Enter select · Esc clear · Ctrl+C cancel'
       : screen.kind === 'text' ? 'Enter continue · Shift+Tab back · Esc cancel'
       : screen.kind === 'read' ? '↑↓ scroll · PgUp/PgDn page · Enter back · Esc cancel'
-      : '↑↓ move · Enter select · ← back' + (spec.searchable ? ' · / find' : '') + ' · Esc cancel';
-    const shortKeys = filtering ? '↑↓  ↵ pick  Esc clear' : screen.kind === 'text' ? '↵ next  ⇧⇥ back  Esc quit' :
+      : '↑↓ move · Enter select · ← back' + (spec.searchable ? ' · type to filter' : '') + ' · Esc cancel';
+    const shortKeys = spec.toggle ? 'Space toggle  ↵ next  ← back' : filtering ? '↑↓  ↵ pick  Esc clear' : screen.kind === 'text' ? '↵ next  ⇧⇥ back  Esc quit' :
       screen.kind === 'read' ? '↑↓ scroll  ↵ back  Esc quit' : '↑↓  ↵ pick  ← back  Esc quit';
     foot.push(line(keys.length <= inner ? keys : shortKeys, paint.quiet));
     const body = [];
@@ -163,10 +192,10 @@ export function openTerminal({ title, input = process.stdin, output = process.st
       for (let i = 0; i < count; i++) {
         const option = visible[i];
         const active = !!option && i + screen.offset === screen.index;
-        const name = option ? (active ? '› ' : '  ') + clean(option.label) :
+        const name = option ? (active ? '❯ ' : '  ') + (spec.toggle ? (option.checked ? '☑ ' : '☐ ') : '') + clean(option.label) + (option.disabled ? option.checked ? ' · required' : ' · unavailable' : '') :
           (!visible.length && !i ? 'No matches' : '');
         const left = shorten(name, listWidth).padEnd(listWidth);
-        let row = gap + (active ? paint.active(left) : left);
+        let row = gap + (active ? paint.active(left) : option?.disabled ? paint.quiet(left) : left);
         if (wide) {
           const right = shorten(clean(side[i] || ''), inner - listWidth - 3);
           row += paint.quiet(' │ ') + (i === 0 ? paint.accent(right) : right);
@@ -264,13 +293,25 @@ export function openTerminal({ title, input = process.stdin, output = process.st
   return {
     select(spec) {
       if (!spec.items.length) throw Error('An interactive menu requires a choice.');
+      spec = { searchable: true, ...spec };
       const state = { spec, kind: 'select', options: spec.items, index: Math.max(0, spec.items.findIndex(o => o.value === spec.selected)), offset: 0, search: null };
       return prompt(state, (text, key, resolve) => {
         if (key.name === 'return' || key.name === 'enter') {
-          if (state.options.length) resolve(state.options[state.index].value);
+          const option = state.options[state.index];
+          if (spec.toggle) resolve(true);
+          else if (option && !option.disabled) resolve(option.value);
           return;
         }
-        if (key.name === 'up' || key.name === 'down') {
+        if (spec.toggle && key.name === 'space') {
+          const option = state.options[state.index];
+          if (option && !option.disabled) {
+            spec.items = spec.toggle(option.value);
+            state.search = null;
+            state.options = spec.items;
+            state.index = Math.max(0, state.options.findIndex(o => o.value === option.value));
+            state.offset = 0;
+          }
+        } else if (key.name === 'up' || key.name === 'down') {
           const delta = key.name === 'up' ? -1 : 1;
           state.index = state.options.length ? (state.index + delta + state.options.length) % state.options.length : 0;
         } else if (key.name === 'home' || key.name === 'end') {
@@ -279,7 +320,8 @@ export function openTerminal({ title, input = process.stdin, output = process.st
           state.index = clamp(state.index + (key.name === 'pageup' ? -viewport : viewport), 0, Math.max(0, state.options.length - 1));
         } else if (spec.searchable && state.search === null && text === '/') {
           state.search = '';
-        } else if (state.search !== null) {
+        } else if (spec.searchable && (state.search !== null || (!key.ctrl && !key.meta && text && clean(text) === text))) {
+          state.search ??= '';
           if (key.name === 'backspace') state.search = state.search.slice(0, -1);
           else if (!key.ctrl && !key.meta && text && clean(text) === text) state.search += text;
           else return;

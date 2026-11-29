@@ -2,6 +2,7 @@ import { basename, resolve } from 'node:path';
 import { choices, managers, presets, resolvePlan, validateName } from './catalog.mjs';
 import { nativePlan, nativeStarters } from './native.mjs';
 import { personalPreset } from './presets.mjs';
+import { changeSetting, recipeCommand, shellWord } from './recipe-command.mjs';
 import { BACK, CANCEL, openTerminal } from './terminal.mjs';
 
 import { directory, directoryLines, fields, names, starterPresets } from './directory.mjs';
@@ -17,36 +18,29 @@ const hints = {
   drizzle: 'Generate a schema and an example query.', sqlalchemy: 'Generate a Python schema and an example query.',
   css: 'Start with a shared stylesheet.', tailwind: 'Compile utility classes with the Vite plugin.',
   node: 'Run the JavaScript API with Node.js.', bun: 'Run the Hono API with Bun.',
-  typescript: 'Type-check React components at build time.', javascript: 'Write React in JavaScript and JSX.',
+  typescript: 'Check web application types during the build.', javascript: 'Write the web app in JavaScript.',
   'react-router': 'Add client-side routes with React Router.', 'tanstack-router': 'Add typed routes with TanStack Router.',
   'base-ui': 'Compose accessible components with Base UI.', radix: 'Use accessible Radix Primitives.',
   'shadcn-base': 'Own the Tailwind component source with Base UI primitives.',
   'shadcn-radix': 'Own the Tailwind component source with Radix primitives.',
   tags: 'Attach checked assets to a tagged GitHub Release.', 'release-please': 'Generate automated version and changelog PRs.',
   changesets: 'Version JavaScript packages from committed changesets.',
-  yjs: 'Share a persisted list across tabs in one browser.', bearer: 'Protect a server route with a shared credential.',
+  yjs: 'Share a persisted list across tabs in one browser.', bearer: 'Protect a server route with a shared credential.', session: 'Create user accounts and cookie-backed sessions with Better Auth.',
   docker: 'Generate containers and a Compose file.', render: 'Generate a Render API blueprint.', netlify: 'Generate static frontend deployment settings.',
+  biome: 'Lint and format JavaScript and TypeScript.', ruff: 'Lint and format Python.', vitest: 'Add a web test suite.',
   true: 'Generate a workflow for this stack.', false: 'Skip the workflow.', none: 'Leave this integration out.',
 };
 // Resolve in prerequisite order. After an upstream edit, keep every downstream choice
 // that the real catalog still accepts. The option being edited must itself be valid.
-export function editChoices(stack, field) {
+export function editChoices(stack, field, includeDisabled = false) {
   const options = [];
   for (const value of field === 'ci' ? [false, true] : choices[field]) {
-    const input = { name: stack.name, catalogVersion: stack.catalogVersion };
-    let valid = true;
-    for (const key of Object.keys(fields)) {
-      const desired = key === field ? value : stack[key];
-      if (desired === undefined) continue;
-      const candidate = { ...input, [key]: desired };
-      try { resolvePlan(candidate); input[key] = desired; }
-      catch {
-        if (key === field) { valid = false; break; }
-        // An incompatible downstream preference falls back to the resolver's default.
-      }
+    try {
+      options.push({ value, label: names[value], hint: field === 'pm' ? names[value] + ' ' + managers[value].version : hints[value],
+        stack: changeSetting(stack, field, value) });
+    } catch (error) {
+      if (includeDisabled) options.push({ value, label: names[value], disabled: error.message });
     }
-    if (valid) options.push({ value, label: names[value], hint: field === 'pm' ? names[value] + ' ' + managers[value].version : hints[value],
-      stack: resolvePlan(input).stack });
   }
   return options;
 }
@@ -66,64 +60,94 @@ function overview(stack) {
   if (stack.auth !== 'none') rows.push('Auth       ' + names[stack.auth]);
   if (stack.deploy !== 'none') rows.push('Delivery   ' + names[stack.deploy]);
   if (stack.release && stack.release !== 'none') rows.push('Releases   ' + names[stack.release]);
+  if (stack.lint && stack.lint !== 'none') rows.push('Lint       ' + names[stack.lint]);
+  if (stack.testing && stack.testing !== 'none') rows.push('Tests      ' + names[stack.testing]);
   if (stack.ci) rows.push('CI         GitHub Actions');
   return rows;
 }
 
 const coreFields = ['mode', 'frontend', 'backend', 'runtime', 'pm', 'router', 'ui'];
 
-async function guideStack(ui, stack) {
+async function guideStack(ui, stack, command) {
   let index = 0;
   const visited = [];
   while (index < coreFields.length) {
     const key = coreFields[index];
-    const options = editChoices(stack, key);
-    if (options.length < 2) { index++; continue; }
-    const choice = await ui.select({ section: 'Build / ' + stack.name, title: fields[key],
-      items: options, selected: stack[key], searchable: true,
-      details: value => ['Your project', '', ...overview(options.find(o => o.value === value).stack)] });
+    const options = editChoices(stack, key, true);
+    if (!(key === 'runtime' && stack.runtime) && options.filter(o => !o.disabled).length < 2) { index++; continue; }
+    const preview = value => options.find(o => o.value === value)?.stack || stack;
+    const choice = await ui.select({ section: 'Build / ' + stack.name, title: fields[key], stage: index < 3 ? 1 : 2,
+      items: options, selected: stack[key], command: value => command(preview(value)),
+      details: value => ['Your project', '', ...overview(preview(value))] });
     if (choice === BACK) {
       if (!visited.length) return BACK;
       index = visited.pop();
       continue;
     }
-    stack = options.find(o => o.value === choice).stack;
+    stack = preview(choice);
     visited.push(index);
     index++;
   }
   return stack;
 }
 
-async function editStack(ui, stack) {
-  let groupId = 'review';
+// Each toggle resolves a complete recipe. A conflicting choice explains the resolver's actual
+// constraint. Switching between alternatives of the same kind changes that field only.
+function addonOptions(stack) {
+  const definitions = [
+    ['style', 'tailwind', 'css'], ['database', 'sqlite', 'none'], ['database', 'postgres', 'none'],
+    ['orm', 'drizzle', 'none'], ['orm', 'sqlalchemy', 'none'], ['sync', 'yjs', 'none'],
+    ...choices.auth.filter(v => v !== 'none').map(v => ['auth', v, 'none']),
+    ['lint', 'biome', 'none'], ['lint', 'ruff', 'none'], ['testing', 'vitest', 'none'],
+    ['deploy', 'docker', 'none'], ['deploy', 'netlify', 'none'], ['deploy', 'render', 'none'], ['ci', true, false],
+    ...choices.release.filter(v => v !== 'none').map(v => ['release', v, 'none']),
+  ];
+  return definitions.map(([field, value, off]) => {
+    const checked = stack[field] === value;
+    const label = field === 'ci' ? 'GitHub Actions CI' : names[value];
+    const item = { value: field + '/' + value, label, checked, hint: hints[value] };
+    try { return { ...item, stack: resolvePlan({ ...stack, [field]: checked ? off : value }).stack }; }
+    catch (error) { return { ...item, disabled: error.message }; }
+  });
+}
+
+async function selectAddons(ui, initial, command) {
+  let stack = initial;
+  let items = addonOptions(stack);
+  const answer = await ui.select({ section: 'Build / ' + stack.name, title: 'Choose add-ons', stage: 3, items,
+    toggle(value) {
+      stack = items.find(o => o.value === value).stack;
+      items = addonOptions(stack);
+      return items;
+    },
+    details: () => overview(stack), command: () => command(stack) });
+  return answer === BACK ? BACK : stack;
+}
+
+async function editStack(ui, stack, command) {
+  let selected = 'addons';
   while (true) {
-    const groups = directory.map(group => ({ ...group, settings: group.rows
-      .filter(row => Object.hasOwn(fields, row.id) && editChoices(stack, row.id).length > 1) }))
-      .filter(group => group.settings.length);
-    const items = [{ value: 'review', label: 'Review project', hint: 'See the files and confirm your project.' },
-      ...groups.map(group => ({ value: group.id, label: group.title,
-        hint: group.settings.map(row => row.label).join(' · '),
-        keywords: group.settings.flatMap(row => [row.label, ...row.options.map(o => o.value + ' ' + o.label)]).join(' ') }))];
-    groupId = await ui.select({ section: 'Customize / ' + stack.name, title: 'Customize your stack', selected: groupId,
-      items, searchable: true, details: id => id === 'review' ? overview(stack) : groups.find(g => g.id === id).settings
-        .map(row => row.label + '   ' + names[stack[row.id]]) });
-    if (groupId === BACK || groupId === 'review') return stack;
-    let setting;
-    while (true) {
-      // A setting can unlock another one in this group, e.g. PostgreSQL enables Drizzle.
-      const group = directory.find(g => g.id === groupId);
-      const rows = group.rows.filter(row => Object.hasOwn(fields, row.id) && editChoices(stack, row.id).length > 1);
-      if (!rows.length) break;
-      setting = await ui.select({ section: 'Customize / ' + group.title, title: 'Choose a setting', selected: setting,
-        items: [...rows.map(row => ({ value: row.id, label: row.label.padEnd(18) + names[stack[row.id]], hint: row.note })),
-          { value: 'done', label: 'Back to categories' }],
-        details: id => id === 'done' ? [] : editChoices(stack, id).map(o => o.label) });
-      if (setting === BACK || setting === 'done') break;
-      const options = editChoices(stack, setting);
-      const choice = await ui.select({ section: group.title + ' / ' + stack.name, title: fields[setting], items: options,
-        selected: stack[setting], searchable: true, details: value => overview(options.find(o => o.value === value).stack) });
-      if (choice !== BACK) stack = options.find(o => o.value === choice).stack;
+    const settings = Object.entries(fields).map(([key, label]) => {
+      const options = editChoices(stack, key, true);
+      const enabled = options.filter(o => !o.disabled);
+      return { value: key, label: label.padEnd(19) + (names[stack[key]] || '—'), options,
+        disabled: enabled.length > 1 ? undefined : options.find(o => o.disabled)?.disabled };
+    });
+    const items = [{ value: 'review', label: 'Review project' }, { value: 'addons', label: 'Choose add-ons' }, ...settings];
+    selected = await ui.select({ section: 'Customize / ' + stack.name, title: 'Customize your stack', stage: 3, items, selected,
+      details: id => settings.find(o => o.value === id)?.options.map(o => o.label + (o.disabled ? ' · unavailable' : '')) || overview(stack),
+      command: () => command(stack) });
+    if (selected === BACK || selected === 'review') return stack;
+    if (selected === 'addons') {
+      const edited = await selectAddons(ui, stack, command);
+      if (edited !== BACK) stack = edited;
+      continue;
     }
+    const options = settings.find(o => o.value === selected).options;
+    const preview = value => options.find(o => o.value === value)?.stack || stack;
+    const choice = await ui.select({ section: 'Customize / ' + stack.name, title: fields[selected], stage: 3,
+      items: options, selected: stack[selected], details: value => overview(preview(value)), command: value => command(preview(value)) });
+    if (choice !== BACK) stack = preview(choice);
   }
 }
 
@@ -158,18 +182,18 @@ async function chooseStarter(ui, personal, previous) {
   let selected = previous?.startsWith('native:') ? 'native' : Object.hasOwn(presets, previous) ? 'presets' :
     previous || first[0].value;
   while (true) {
-    selected = await ui.select({ section: 'Start', title: 'Start a project', items: first, selected, searchable: true,
+    selected = await ui.select({ section: 'Start', title: 'Start a project', stage: 1, items: first, selected, searchable: true,
       details: id => previews[id] });
     if (selected === BACK) throw CANCEL;
     if (selected === 'catalog') { await browseDirectory(ui); continue; }
     if (selected === 'native') {
-      const id = await ui.select({ section: 'Official starters', title: 'Choose a framework', searchable: true,
+      const id = await ui.select({ section: 'Official starters', title: 'Choose a framework', stage: 1, searchable: true,
         selected: previous?.split(':')[1], items: nativeStarters.map(({ id, title, generator }) =>
           ({ value: id, label: title.split(' · ')[0], hint: title.split(' · ')[1] + ' · ' + generator })),
-        details: id => { const s = nativeStarters.find(o => o.id === id); return [s.title, '', s.generator, s.entry, '', 'Installed with npm']; } });
+        details: id => { const s = nativeStarters.find(o => o.id === id); return [s.title, '', s.generator, s.entry, '', 'Choose npm, pnpm, Yarn or Bun']; } });
       if (id !== BACK) return 'native:' + id;
     } else if (selected === 'presets') {
-      const id = await ui.select({ section: 'Starter presets', title: 'Choose a preset', searchable: true,
+      const id = await ui.select({ section: 'Starter presets', title: 'Choose a preset', stage: 1, searchable: true,
         selected: Object.hasOwn(presets, previous) ? previous : 'fullstack', items: starterPresets,
         details: id => overview(resolvePlan(presets[id]).stack) });
       if (id !== BACK) return id;
@@ -196,6 +220,7 @@ export async function wizard({ destination, planning, install, checkName, prepar
   let name = destination ? validateName(basename(resolve(destination))) : '';
   let stack;
   let reviewChoice = 'finish';
+  const command = recipe => recipeCommand(recipe, { destination: destination || recipe.name, action: planning ? 'plan' : 'create', install });
   const ui = openTerminal({ title: planning ? 'Recipe planner' : 'Project builder' });
   try {
     while (true) {
@@ -206,7 +231,7 @@ export async function wizard({ destination, planning, install, checkName, prepar
         step = destination ? (starter === 'custom' ? 'guided' : 'review') : 'name';
       }
       if (step === 'name') {
-        const answer = await ui.text({ section: 'Project', title: 'Name your project', initial: name, placeholder: 'my-app',
+        const answer = await ui.text({ section: 'Project', title: 'Name your project', stage: 1, initial: name, placeholder: 'my-app',
           hint: 'Use lowercase letters, digits and hyphens. This becomes the directory name.',
           validate: value => { validateName(value); checkName(value); } });
         if (answer === BACK) { step = 'starter'; continue; }
@@ -218,18 +243,23 @@ export async function wizard({ destination, planning, install, checkName, prepar
         const id = starter.slice('native:'.length);
         let component = 'none';
         if (id === 'tanstack-start') {
-          component = await ui.select({ section: 'TanStack Start', title: 'UI components',
+          component = await ui.select({ section: 'TanStack Start', title: 'UI components', stage: 2,
             items: choices.ui.map(value => ({ value, label: names[value] })), selected: component });
           if (component === BACK) { step = 'starter'; continue; }
         }
-        const native = nativePlan(id, destination || name, component);
+        const manager = await ui.select({ section: 'Official starters', title: 'Package manager', selected: 'npm',
+          items: choices.pm.map(value => ({ value, label: value })) });
+        if (manager === BACK) { step = 'starter'; continue; }
+        const native = nativePlan(id, destination || name, component, manager);
         while (true) {
           const items = [{ value: 'finish', label: planning ? 'Print plan' : install ? 'Create and install' : 'Create project' },
             { value: 'command', label: 'Inspect generator', hint: 'Read the upstream command and destination.' }];
           if (!planning) items.push({ value: 'install', label: 'Install dependencies   ' + (install ? 'On' : 'Off'),
-            hint: 'Install with npm after running the generator.' });
+            hint: 'Install with ' + manager + ' after generation.' });
           items.push({ value: 'back', label: 'Back to starters' });
-          const action = await ui.select({ section: native.title, title: 'Review official starter', items, selected: 'finish',
+          const action = await ui.select({ section: native.title, title: 'Review official starter', stage: 4, items, selected: 'finish',
+            command: () => ['scaffold-kit native', planning ? 'plan' : 'create', id, shellWord(native.destination),
+              ...(manager === 'npm' ? [] : ['--pm', manager]), ...(component === 'none' ? [] : ['--ui', component]), ...(install && !planning ? ['--install'] : [])].join(' '),
             details: () => [native.destination, native.generator, '', ...native.nextSteps] });
           if (action === 'finish') return { native, install };
           if (action === 'install') install = !install;
@@ -241,13 +271,19 @@ export async function wizard({ destination, planning, install, checkName, prepar
         continue;
       }
       if (step === 'guided') {
-        const guided = await guideStack(ui, stack);
+        const guided = await guideStack(ui, stack, command);
         if (guided === BACK) { step = destination ? 'starter' : 'name'; continue; }
         stack = guided;
-        step = 'edit';
+        step = 'addons';
+      }
+      if (step === 'addons') {
+        const edited = await selectAddons(ui, stack, command);
+        if (edited === BACK) { step = 'guided'; continue; }
+        stack = edited;
+        step = 'review';
       }
       if (step === 'edit') {
-        stack = await editStack(ui, stack);
+        stack = await editStack(ui, stack, command);
         step = 'review';
       }
 
@@ -259,14 +295,16 @@ export async function wizard({ destination, planning, install, checkName, prepar
           install ? 'Write the files, then install the selected dependencies.' : 'Write the reviewed files to the new directory.' },
         { value: 'edit', label: 'Customize stack', hint: 'Change frameworks, layout, integrations or delivery.' },
         { value: 'files', label: 'Browse ' + result.files.length + ' files', hint: 'Inspect the paths and their contents before continuing.' },
+        { value: 'command', label: 'Show replay command', hint: 'Read the complete shell command to reproduce these selections.' },
         { value: 'recipe', label: 'Inspect recipe', hint: 'Read the full destination, recipe and run commands.' },
       ];
       if (!planning) items.push({ value: 'install', label: 'Install dependencies   ' + (install ? 'On' : 'Off'), hint: 'Toggle the package install after generation.' });
-      const choice = await ui.select({ section: 'Review / ' + stack.name, title: 'Review project', items, selected: reviewChoice,
+      const choice = await ui.select({ section: 'Review / ' + stack.name, title: 'Review project', stage: 4, items, selected: reviewChoice, command: () => command(stack),
         details: () => [stack.name + '  ·  ' + result.files.length + ' files', result.directory, '', ...overview(stack).slice(1)] });
       if (choice === BACK) { step = destination ? 'starter' : 'name'; continue; }
       if (choice === 'finish') return { project, install };
       if (choice === 'files') await browseFiles(ui, project);
+      if (choice === 'command') await ui.read({ section: 'Review / ' + stack.name, title: 'Replay command', lines: [command(stack)] });
       if (choice === 'recipe') await ui.read({ section: 'Review / ' + stack.name, title: 'Recipe details',
         lines: [result.directory, '', ...overview(stack), '', ...result.install, result.start, '', ...JSON.stringify(stack, null, 2).split('\n')] });
       if (choice === 'install') install = !install;

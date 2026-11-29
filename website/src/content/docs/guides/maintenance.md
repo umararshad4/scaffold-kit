@@ -1,9 +1,9 @@
 ---
 title: Maintain a generated project
-description: Inspect drift, add Tailwind or SQLite, and resume interrupted operations without losing developer edits.
+description: Preview compatible integrations, preserve custom code and dependency pins, and resume interrupted operations.
 ---
 
-Run maintenance commands in a project containing `stackkit.json`. Open `scaffold-kit manage .` in your terminal to inspect the recipe, run checks, or review a proposed addition. The commands below also work in scripts.
+For a [native starter](/guides/native/#work-on-an-existing-starter), use its saved project inventory. For a composable recipe, run these maintenance commands in a project containing `stackkit.json`. Open `scaffold-kit manage .` in your terminal to inspect the recipe, run checks, or review a proposed addition. The commands below also work in scripts.
 
 ## Check the current state
 
@@ -20,34 +20,35 @@ Select an integration or **Catalog upgrade**. Open a changed file to read its un
 
 ![A terminal diff of the Vite configuration, showing the Tailwind import and plugin before applying the change.](../../../assets/terminal-diff.png)
 
-## Add Tailwind to the web app
+## Add an integration
+
+Preview any addition before applying it. For example, add PostgreSQL and a Drizzle schema to a JavaScript API:
 
 ```sh
-scaffold-kit add tailwind .
-scaffold-kit add tailwind . --apply
+scaffold-kit add drizzle . --json
+scaffold-kit add drizzle . --apply
 ```
 
-The preview shows unified diffs. Applying updates the web manifest, Vite plugin, stylesheet, project guide, and recipe. Run the selected manager’s normal install from the workspace root to refresh its lockfile, then build and commit the result. For example, in a pnpm project:
+| Addition | What changes |
+| --- | --- |
+| `tailwind` | Adds Tailwind to a web app’s Vite config and stylesheet. |
+| `sqlite`, `postgres` | Adds the API driver, example environment and readiness check. An existing database choice is preserved. |
+| `drizzle`, `sqlalchemy` | Adds an ORM and versioned migrations to a compatible API. Drizzle supports PostgreSQL or Bun + Hono with SQLite. SQLAlchemy supports either database with FastAPI. With no database selected, Drizzle starts with PostgreSQL and SQLAlchemy starts with SQLite. |
+| `auth` | Adds the recipe’s bearer-token example for service-to-service API authentication. Set `APP_API_TOKEN` privately on the server. |
+| `session` | Adds Better Auth email/password accounts to Hono on Node with SQLite. Read the generated API’s `AUTH.md` to set the browser origin, private session secret and run the database migration. |
+| `ci`, `docker` | Adds the generated GitHub Actions checks or Docker Compose files for this stack. |
+| `shadcn`, `shadcn-base`, `shadcn-radix` | Adds local UI component source, TypeScript and Tailwind to React. The short form keeps existing Base UI primitives or uses Radix. The preview includes JSX files being replaced with TSX, and highlights any edited files that need manual reconciliation. |
+| `biome`, `ruff`, `vitest` | Adds compatible lint, format or frontend test tooling. |
 
-```sh
-pnpm install
-pnpm run build
-```
+After changing a manifest, run the install commands in the generated README to refresh the affected lockfiles. Use the manager’s regular install command here (`uv sync` for Python). Then build, run the tests, and commit the source and lockfiles together.
 
-The standalone `scaffold-kit install` enforces an existing lockfile. Use the manager directly when intentionally changing the dependencies recorded in that lock.
+## Change a database schema
 
-## Add SQLite to an API
-
-```sh
-scaffold-kit add sqlite . --json
-scaffold-kit add sqlite . --apply
-```
-
-This adds the server adapter, environment example, readiness check, and matching documentation. Start the API and request `/api/ready`. Its default database file is `app.sqlite` under the API working directory. Set `SQLITE_PATH` to a writable persistent path when needed. The operation refuses projects already configured for PostgreSQL and layouts without a compatible API.
+Open the generated API’s `ORM.md` for its connection settings and baseline migration. With Drizzle, edit the schema, run your manager’s `db:generate` script, review the SQL, and run `db:migrate`. With SQLAlchemy, apply the baseline with `uv run alembic upgrade head`, edit the model, then run `uv run alembic revision --autogenerate -m "describe the change"`. Review the revision before applying it. Commit the migration files alongside the model.
 
 ## Resolve a conflict
 
-The planner compares the original recipe, your working copy, and the desired recipe. It can merge independent text edits and preserve custom package scripts. An overlapping edit, a conflicting dependency version, a removed owned file, or a symlink in the target path can block the operation.
+The planner compares the original recipe, your working copy, and the desired recipe. JSON changes merge by property, including scripts and runtime dependencies. Edited Python dependency lists merge by requirement name using Python 3.11+ on PATH. Source files use a three-way merge. An overlapping edit, a conflicting dependency version, a removed owned file, or a symlink in the target path can block the operation.
 
 1. Read the reported file and reason. With `--json`, inspect `conflicts` alongside the planned `changes`.
 2. Preserve your edit and reconcile the overlap in the working file. Preview again.

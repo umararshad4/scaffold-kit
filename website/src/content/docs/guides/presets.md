@@ -49,6 +49,15 @@ scaffold-kit create service --preset api --backend hono --db postgres --orm driz
 
 Set `DATABASE_URL` in the API process environment. The generated `ORM.md` gives the schema initializer and example read. Set a private `APP_API_TOKEN` to use the protected `/api/private` endpoint. The demo checks a shared service credential. It does not provide end-user accounts.
 
+## User accounts on Hono
+
+```sh
+scaffold-kit create accounts --mode backend --backend hono --runtime node --database sqlite --auth session --install
+cd accounts
+```
+
+Open the generated `AUTH.md`. Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` in the API environment, then run `npm run auth:migrate` for an npm project. Better Auth handles email/password signup, login and logout at `/api/auth/*`. `GET /api/account` returns the current user. The example task routes remain public. The generated HTTP test signs up, verifies cookie access across a restart, signs out and checks that the cookie has been revoked.
+
 ## JavaScript web and Python API
 
 ```sh

@@ -3,7 +3,7 @@ title: Generate a native framework starter
 description: Inspect and run a pinned upstream generator for Next.js, Astro, NestJS, Nuxt, or TanStack Start.
 ---
 
-Use a native starter when the framework should own the project structure, tooling, and upgrade path. The native flow runs the upstream generator with fixed non-interactive arguments and npm. The CLI adds the files listed at completion. TanStack Start also gets a server-function example and run instructions.
+Use a native starter when the framework should own the project structure, tooling, and upgrade path. Choose npm, pnpm, Yarn or Bun for the generated project. Scaffold Kit uses npm exec to launch each pinned upstream generator, then records your selected manager in the project. The CLI adds the files listed at completion. TanStack Start also gets a server-function example and run instructions.
 
 | ID | Starter |
 | --- | --- |
@@ -17,7 +17,7 @@ Use a native starter when the framework should own the project structure, toolin
 
 ```sh
 scaffold-kit native list
-scaffold-kit native plan next frontend --json
+scaffold-kit native plan next frontend --pm pnpm --json
 ```
 
 The plan identifies the generator version, upstream docs, destination, exact arguments, expected entry, and next steps. Previewing runs locally.
@@ -25,13 +25,12 @@ The plan identifies the generator version, upstream docs, destination, exact arg
 ## Create and start the project
 
 ```sh
-scaffold-kit native create next frontend
+scaffold-kit native create next frontend --pm pnpm --install
 cd frontend
-npm install
-npm run dev
+pnpm run dev
 ```
 
-Creation fetches and runs the selected upstream tool in a temporary staging directory. The destination must be new. Pass `--install` with `native create` to install dependencies after generation. For NestJS, use the printed `npm run start:dev` command.
+Creation fetches and runs the selected upstream tool in a temporary staging directory. The destination must be new. Pass `--pm npm|pnpm|yarn|bun` to select the project manager. With `--install`, that manager installs dependencies and writes its lockfile. Omit `--pm` to use npm. For NestJS, run the printed `start:dev` script.
 
 ## Preview TanStack Start locally
 
@@ -45,4 +44,15 @@ npm run preview
 
 Open the printed local URL at `/status`. The page renders server data and its refresh button calls a server function. Select `base-ui`, `radix`, `shadcn-base`, or `shadcn-radix` to include the dialog. Omit `--ui` for the minimal profile. Start supplies its own router. The production preview runs the Worker locally.
 
-A native starter has its own dependency and release policy. Recipe commands such as `diff`, `add`, and `upgrade` require `stackkit.json` from [a composable recipe](/guides/presets/).
+## Work on an existing starter
+
+New native starters include `scaffold-native.json`. It records the upstream generator, package manager, start command and initial file hashes. Use these commands from the project root:
+
+```sh
+scaffold-kit manage .
+scaffold-kit install .
+scaffold-kit doctor .
+scaffold-kit diff . --json
+```
+
+`diff` reports generated paths you modified or removed. For an older native starter without this inventory, use its framework README and Git history. To configure releases, follow [release setup](/guides/delivery/#choose-a-release-policy). The `add` and `upgrade` commands work with [composable recipes](/guides/presets/) that have a `stackkit.json`.

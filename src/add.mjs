@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -34,12 +35,50 @@ export function readProjectPlan(root) {
   return plan;
 }
 
+const integrationOptions = {
+  tailwind: { label: 'Tailwind CSS', settings: { style: 'tailwind' } },
+  sqlite: { label: 'SQLite database', settings: { database: 'sqlite' } },
+  postgres: { label: 'PostgreSQL database', settings: { database: 'postgres' } },
+  drizzle: { label: 'Drizzle ORM', settings: { orm: 'drizzle' } },
+  sqlalchemy: { label: 'SQLAlchemy ORM', settings: { orm: 'sqlalchemy' } },
+  session: { label: 'User sessions', settings: { auth: 'session' } },
+  auth: { label: 'Bearer authentication', settings: { auth: 'bearer' } },
+  docker: { label: 'Docker Compose', settings: { deploy: 'docker' } },
+  ci: { label: 'GitHub Actions CI', settings: { ci: true } },
+  shadcn: { label: 'shadcn/ui', settings: { language: 'typescript', style: 'tailwind' } },
+  'shadcn-base': { label: 'shadcn/ui with Base UI', settings: { language: 'typescript', style: 'tailwind', ui: 'shadcn-base' } },
+  'shadcn-radix': { label: 'shadcn/ui with Radix', settings: { language: 'typescript', style: 'tailwind', ui: 'shadcn-radix' } },
+  biome: { label: 'Biome lint and format', settings: { lint: 'biome' } },
+  ruff: { label: 'Ruff lint and format', settings: { lint: 'ruff' } },
+  vitest: { label: 'Vitest frontend tests', settings: { testing: 'vitest' } },
+};
+export const additions = Object.keys(integrationOptions);
+
 function target(base, id) {
   if (id === 'catalog-upgrade') return resolvePlan({ ...base.stack, catalogVersion });
-  if (id === 'tailwind') return resolvePlan({ ...base.stack, style: 'tailwind' });
-  if (id !== 'sqlite') throw Error('Choose tailwind or sqlite.');
-  if (base.database === 'postgres') throw Error('A PostgreSQL database is already configured.');
-  return resolvePlan({ ...base.stack, database: 'sqlite' });
+  if (!Object.hasOwn(integrationOptions, id)) throw Error('Choose an integration: ' + additions.join(', '));
+  const settings = { ...integrationOptions[id].settings };
+  if (id === 'shadcn') settings.ui = ['base-ui', 'shadcn-base'].includes(base.ui) ? 'shadcn-base' : 'shadcn-radix';
+  if (id === 'session' && base.database === 'none') settings.database = 'sqlite';
+  if (id === 'drizzle' && base.database === 'none') settings.database = 'postgres';
+  if (id === 'sqlalchemy' && base.database === 'none') settings.database = 'sqlite';
+  for (const key of ['database', 'orm', 'auth', 'deploy', 'lint', 'testing']) {
+    if (settings[key] && base[key] && base[key] !== 'none' && base[key] !== settings[key])
+      throw Error('Cannot replace configured ' + key + ' (' + base[key] + ') with add.');
+  }
+  if (settings.ui && base.ui && base.ui !== 'none' && base.ui !== settings.ui &&
+      !(base.ui === 'base-ui' && settings.ui === 'shadcn-base') && !(base.ui === 'radix' && settings.ui === 'shadcn-radix'))
+    throw Error('Cannot replace configured UI primitives (' + base.ui + ') with add.');
+  return resolvePlan({ ...base.stack, ...settings });
+}
+
+export function availableAdditions(plan) {
+  return additions.flatMap(id => {
+    try {
+      const next = target(plan, id);
+      return [{ value: id, label: integrationOptions[id].label, hint: isDeepStrictEqual(plan.stack, next.stack) ? 'Configured' : 'Preview changes' }];
+    } catch { return []; }
+  });
 }
 
 function git(scratch, args, statuses) {
@@ -58,22 +97,52 @@ function filePatch(scratch, file, current, desired) {
   return git(dir, ['diff', '--no-index', '--no-prefix', '--no-color', '--no-ext-diff', '--no-textconv', '--', 'a', 'b'], [0, 1]);
 }
 
-// Apply only dependency additions belonging to this recipe. Preserve custom scripts and dependency pins.
-function mergePackage(old, current, next) {
-  const pkg = JSON.parse(current);
-  if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) throw Error('Expected a package.json object.');
-  const previous = JSON.parse(old).devDependencies ?? {};
-  const deps = Object.hasOwn(pkg, 'devDependencies') ? pkg.devDependencies : (pkg.devDependencies = {});
-  if (!deps || typeof deps !== 'object' || Array.isArray(deps)) throw Error('Expected a devDependencies object.');
-  for (const [key, value] of Object.entries(JSON.parse(next).devDependencies)) {
-    if (Object.hasOwn(previous, key)) continue;
-    for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
-      if (Object.hasOwn(pkg[field] ?? {}, key)) throw Error('Existing ' + field + ' entry for ' + key);
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const dependencyFields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+
+// Merge changed recipe keys. User-owned keys, deleted scripts and untouched version pins survive.
+function mergeJson(old, current, next, file) {
+  const [base, local, target] = [old, current, next].map(text => JSON.parse(text));
+  if (![base, local, target].every(object)) throw Error('Expected an object in ' + file);
+  if (basename(file) === 'package.json') {
+    for (const field of dependencyFields) {
+      for (const name of Object.keys(target[field] ?? {})) {
+        if (Object.hasOwn(base[field] ?? {}, name)) continue;
+        const other = dependencyFields.find(key => key !== field && Object.hasOwn(local[key] ?? {}, name));
+        if (other) throw Error('Existing ' + other + ' entry for ' + name);
+      }
     }
-    if (Object.hasOwn(deps, key) && deps[key] !== value) throw Error('Conflicting dependency version for ' + key);
-    deps[key] = value;
   }
-  return JSON.stringify(pkg, null, 2) + '\n';
+  function merge(before, ours, desired, path) {
+    if (isDeepStrictEqual(before, desired) || isDeepStrictEqual(ours, desired)) return ours;
+    if (isDeepStrictEqual(before, ours)) return desired;
+    if ((before === undefined || object(before)) && object(ours) && object(desired)) {
+      const result = { ...ours };
+      const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(desired)]);
+      for (const key of keys) {
+        const value = merge(before?.[key], ours[key], desired[key], path ? path + '.' + key : key);
+        if (value === undefined) delete result[key];
+        else result[key] = value;
+      }
+      return result;
+    }
+    throw Error('Conflicting project edit at ' + path);
+  }
+  const result = merge(base, local, target, '');
+  return isDeepStrictEqual(result, local) ? current : JSON.stringify(result, null, 2) + '\n';
+}
+
+function mergePyproject(old, current, next) {
+  const script = fileURLToPath(new URL('../templates/maintenance/merge_pyproject.py', import.meta.url));
+  for (const [command, ...prefix] of [['python3'], ['python'], ...(process.platform === 'win32' ? [['py', '-3']] : [])]) {
+    const result = spawnSync(command, [...prefix, '-I', script], {
+      input: JSON.stringify([old, current, next]), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+    });
+    if (result.error?.code === 'ENOENT' || result.status === 78) continue;
+    if (result.status !== 0) throw Error(result.stderr?.trim() || 'Could not merge Python project dependencies.');
+    return result.stdout;
+  }
+  throw Error('Merging developer edits in pyproject.toml requires Python 3.11+ on PATH.');
 }
 
 function propose(root, id, scratch, base, pending) {
@@ -81,8 +150,11 @@ function propose(root, id, scratch, base, pending) {
   const oldFiles = render(base);
   const changes = [], conflicts = [];
   // Commit the new manifest after every source, config and guide file.
-  const entries = Object.entries(render(next)).sort(([a], [b]) => Number(a === 'stackkit.json') - Number(b === 'stackkit.json'));
-  for (const [file, desired] of entries) {
+  const nextFiles = render(next);
+  const paths = [...new Set([...Object.keys(nextFiles), ...Object.keys(oldFiles)])]
+    .sort((a, b) => Number(a === 'stackkit.json') - Number(b === 'stackkit.json'));
+  for (const file of paths) {
+    const desired = nextFiles[file] ?? null;
     const old = oldFiles[file] ?? null;
     if (old === desired) continue;
     try {
@@ -96,7 +168,9 @@ function propose(root, id, scratch, base, pending) {
       let body = desired;
       if (current !== old) {
         if (old === null || current === null) throw Error(old === null ? 'Destination already exists.' : 'Recipe-owned file was removed.');
-        if (basename(file) === 'package.json') body = mergePackage(old, current, desired);
+        if (desired === null) throw Error('A developer-edited file would be removed. Move its edits before applying.');
+        if (file.endsWith('.json')) body = mergeJson(old, current, desired, file);
+        else if (basename(file) === 'pyproject.toml') body = mergePyproject(old, current, desired);
         else {
           writeFileSync(join(scratch, 'local'), current);
           writeFileSync(join(scratch, 'base'), old);
@@ -118,6 +192,7 @@ function replace(root, change) {
   const { file, body, before } = change;
   if (hash(inspect(root, file)) !== before) throw Error('Concurrent edit to ' + file + '. Run add again.');
   const dest = join(root, file);
+  if (body === null) { unlinkSync(dest); return; }
   mkdirSync(dirname(dest), { recursive: true });
   const temp = join(dirname(dest), '.scaffold-kit-' + randomUUID());
   try {
@@ -214,13 +289,11 @@ export function recipeChange(dir, id, { apply = false, reviewed } = {}) {
   finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
-export const additions = ['tailwind', 'sqlite'];
-
 export function addCommand(args, upgrade = false) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true,
     options: { apply: { type: 'boolean' }, json: { type: 'boolean' } } });
   if (upgrade && positionals.length > 1) throw Error('Usage: scaffold-kit upgrade [directory] [--apply] [--json]');
-  if (!upgrade && (!additions.includes(positionals[0]) || positionals.length > 2)) throw Error('Usage: scaffold-kit add tailwind|sqlite [directory] [--apply] [--json]');
+  if (!upgrade && (!additions.includes(positionals[0]) || positionals.length > 2)) throw Error('Usage: scaffold-kit add <integration> [directory] [--apply] [--json]. Choose: ' + additions.join(', '));
   const dir = positionals[upgrade ? 0 : 1] ?? '.';
   const result = recipeChange(dir, upgrade ? 'catalog-upgrade' : positionals[0], { apply: values.apply });
   if (values.json) console.log(JSON.stringify(result, null, 2));
@@ -229,7 +302,7 @@ export function addCommand(args, upgrade = false) {
     for (const c of result.conflicts) console.error('Conflict in ' + c.file + ': ' + c.reason);
     if (!result.conflicts.length) console.log(result.interrupted ? 'Interrupted operation. Repeat with --apply to resume.' :
       !result.changes.length ? 'Already configured.' : result.applied
-      ? 'Applied. Review README.md.' + (result.integration === 'tailwind' ? ' Run your selected package manager install to update its lockfile.' : '')
+      ? 'Applied. Review README.md.' + (result.changes.some(c => /(?:^|\/)(?:package\.json|pyproject\.toml)$/.test(c.file)) ? ' Refresh the project lockfiles with the install commands in README.md.' : '')
       : 'Preview only. Repeat with --apply to write these changes.');
   }
   if (result.conflicts.length) process.exitCode = 1;

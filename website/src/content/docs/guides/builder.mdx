@@ -10,20 +10,20 @@ The installer opens the builder. Run `scaffold-kit` in a parent directory to ret
 | --- | --- |
 | **Build a custom stack** | Pick a project type, frontend, backend and compatible tooling. React offers routing and component libraries. Hono offers Node.js or Bun. |
 | **Use a starter preset** | Start from one of [six working recipes](/guides/presets/) and jump to review. A saved personal default also appears on the start screen. |
-| **Use an official starter** | Choose Next.js, Astro, NestJS, Nuxt or TanStack Start. Review the upstream generator before creation. |
+| **Use an official starter** | Choose Next.js, Astro, NestJS, Nuxt or TanStack Start. Choose npm, pnpm, Yarn or Bun for your project, then review the upstream command. |
 | **Browse the catalog** | Explore every category and its compatibility notes before choosing a project. |
 
 ## Make your selections
 
-Choose a new directory name. The custom flow asks about the parts you can change. On **Customize your stack**, open a category for styling, database, ORM, authentication, layout, deployment or release setup. Choose **Review project** when your stack is ready.
+Choose a new directory name. The custom flow asks about the parts you can change. On **Choose add-ons**, use **Space** to toggle compatible integrations and **Enter** to confirm. Advanced editing lists the individual settings. Unavailable options explain the required change.
 
-![The real builder showing all five React component profiles, with the shadcn Radix option highlighted next to a React, Hono and Bun project summary.](../../../assets/terminal-builder.png)
+![The add-ons screen for a React and Hono project on Bun. PostgreSQL and Drizzle are selected, with the resolved stack and replay command beside them.](../../../assets/terminal-builder.png)
 
-Use the arrow keys to move, **Enter** to select, **Left** or **Shift+Tab** to go back and **/** to filter searchable menus. **Esc** clears a search or cancels the builder. A plain terminal with `TERM=dumb` uses numbered prompts.
+Use the arrow keys to move, **Enter** to select, **Left** or **Shift+Tab** to go back and type to filter menus. **Esc** clears a search or cancels the builder. A plain terminal with `TERM=dumb` uses numbered prompts.
 
 ## Review the files
 
-Open **Browse files** for a source preview. **Inspect recipe** shows the resolved settings and exact install and start commands. Enable **Install dependencies** to install after generation. **Create project** writes the reviewed files.
+Open **Browse files** for a source preview. **Show replay command** gives you the equivalent CLI invocation. **Inspect recipe** shows the resolved settings and exact install and start commands. Enable **Install dependencies** to install after generation. **Create project** writes the reviewed files.
 
 To try the entire builder without creating files:
 

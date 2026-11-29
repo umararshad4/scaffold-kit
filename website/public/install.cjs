@@ -11,7 +11,7 @@ async function install() {
   const exec = require('node:util').promisify(execFile);
   const repo = 'github.com/umararshad4/scaffold-kit';
   const [major, minor] = process.versions.node.split('.').map(Number);
-  if (!(major >= 26 || (major === 24 && minor >= 15))) throw Error('Use Node.js 24.15+ on 24.x, or Node.js 26+, with npm.');
+  if (!(major > 22 || (major === 22 && minor >= 13))) throw Error('Use Node.js 22.13+, with npm.');
   const args = process.argv.slice(2);
   if (args.some(arg => arg !== '--no-launch')) throw Error('The installer accepts --no-launch.');
 
@@ -70,7 +70,8 @@ async function install() {
     run('gh', ['release', 'view', '--repo', repo, '--json', 'tagName', '--jq', '.tagName'], ghHelp));
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('Expected a stable Scaffold Kit release tag.');
   const version = tag.slice(1);
-  const archive = 'scaffold-kit-local-' + version + '.tgz';
+  const packageName = /^0\.[1-4]\./.test(version) ? 'scaffold-kit-local' : '@king4red/create-scaffold-kit';
+  const archive = packageName.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz';
   const temporary = mkdtempSync(join(tmpdir(), 'scaffold-kit-install-'));
   try {
     await progress('Download', 'Scaffold Kit ' + tag, () =>
@@ -88,7 +89,7 @@ async function install() {
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
-  const cli = join(globalRoot, 'scaffold-kit-local', 'cli.mjs');
+  const cli = join(globalRoot, packageName, 'cli.mjs');
   if (await run(process.execPath, [cli, '--version'], 'Check your npm global prefix.') !== version) throw Error('Installed CLI version differs from ' + tag);
   step('Ready', 'scaffold-kit ' + tag);
   const executable = win ? 'scaffold-kit.cmd' : 'scaffold-kit';

@@ -3,8 +3,10 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { choices, resolvePlan } from './catalog.mjs';
-import { createDirectory } from './disk.mjs';
+import { choices, managers, resolvePlan } from './catalog.mjs';
+import { createDirectory, install } from './disk.mjs';
+
+import { nativeManifest, nativeSnapshot } from './native-project.mjs';
 
 const run = promisify(execFile);
 const astroRevision = '9316455080e4abebd3ccf5d688cc3898e5a68e46';
@@ -52,8 +54,8 @@ const adapters = {
 };
 const usage = [
   'scaffold-kit native list [--json]',
-  'scaffold-kit native plan <id> <new-directory> [--ui <choice>] [--json]',
-  'scaffold-kit native create <id> <new-directory> [--ui <choice>] [--install] [--json]',
+  'scaffold-kit native plan <id> <new-directory> [--pm npm|pnpm|yarn|bun] [--ui <choice>] [--json]',
+  'scaffold-kit native create <id> <new-directory> [--pm npm|pnpm|yarn|bun] [--ui <choice>] [--install] [--json]',
   'Starters: next, astro, nest, nuxt, tanstack-start. Component choices apply to tanstack-start.',
 ].join('\n');
 
@@ -64,20 +66,22 @@ function describe(id) {
 
 export const nativeStarters = Object.keys(adapters).map(describe);
 
-export function nativePlan(id, destination, ui = 'none') {
+export function nativePlan(id, destination, ui = 'none', pm = 'npm') {
   const directory = resolve(destination);
   const name = basename(directory);
   resolvePlan({ name }); // Share the portable project-name rules with composable recipes.
   const adapter = adapters[id];
   if (!Object.hasOwn(adapters, id)) throw Error('Unknown native starter.');
   if (!choices.ui.includes(ui) || (ui !== 'none' && id !== 'tanstack-start')) throw Error('Native component options require TanStack Start and a supported --ui value.');
+  if (!Object.hasOwn(managers, pm)) throw Error('Choose npm, pnpm, yarn or bun.');
+  const flags = adapter.flags.map(flag => flag === 'npm' ? pm : flag === '--use-npm' ? '--use-' + pm : flag);
   return {
-    ...describe(id), destination: directory, packageManager: 'npm',
+    ...describe(id), destination: directory, packageManager: pm,
     ...(id === 'tanstack-start' && { ui, example: '/status', runtime: 'Cloudflare Workers (local preview)' }),
     command: ['npm', 'exec', '--yes', '--package=' + adapter.generator, '--', adapter.bin,
-      ...(adapter.prefix || []), name, ...adapter.flags],
-    readme: 'README.md', nextSteps: ['npm install', 'npm run ' + adapter.dev],
-    guide: 'The upstream starter supplies the README, configuration and dependency versions. Commit the lockfile after installing. Scaffold Kit recipe replay and diff apply to projects with stackkit.json.',
+      ...(adapter.prefix || []), name, ...flags],
+    readme: 'README.md', nextSteps: [pm + ' install', pm + ' run ' + adapter.dev],
+    guide: 'The upstream starter supplies the README, configuration and dependency versions. Commit the lockfile after installing. Use scaffold-kit diff, doctor or install with the saved native project.',
   };
 }
 
@@ -202,13 +206,19 @@ async function createNative(plan) {
       const route = readFileSync(new URL('../templates/native/status.tsx.tpl', import.meta.url), 'utf8');
       addFile('src/routes/status.tsx', route.replace('__UI_IMPORT__', ui ? "import ExampleDialog from '@/components/ExampleDialog'" : '')
         .replace('__UI_COMPONENT__', ui ? '<ExampleDialog />' : ''));
-      files['README.md'] += '\n## Scaffold Kit example\n\nRun `npm install` and `npm run dev`, then open /status. The page renders server data and the refresh button calls a server function. Run `npm run build` followed by `npm run preview` to exercise the production Worker locally.\n';
+      files['README.md'] += '\n## Scaffold Kit example\n\nInstall dependencies and start the project using the commands below, then open /status. The page renders server data and the refresh button calls a server function. Run `' + plan.packageManager + ' run build` followed by `' + plan.packageManager + ' run preview` to exercise the production Worker locally.\n';
     }
     // Nest couples its ignore-file writer to git initialization. Protect a future first commit.
     if (!files['.gitignore']) {
       files['.gitignore'] = 'node_modules/\ndist/\ncoverage/\n.env\n.env.*\n!.env.example\n*.log\n';
       addedFiles.push('.gitignore');
     }
+    manifest.packageManager = plan.packageManager + '@' + managers[plan.packageManager].version;
+    files['package.json'] = JSON.stringify(manifest, null, 2) + '\n';
+    if (plan.packageManager === 'yarn' && !files['.yarnrc.yml']) files['.yarnrc.yml'] = 'nodeLinker: node-modules\n';
+    files['README.md'] += '\n## Start locally\n\n' + plan.nextSteps.map(command => '`' + command + '`').join(' then ') + '.\n';
+    files[nativeManifest] = nativeSnapshot(plan, files);
+    addedFiles.push(nativeManifest);
     createDirectory(plan.destination, files);
     return { fileCount: Object.keys(files).length, addedFiles };
   } finally {
@@ -226,12 +236,9 @@ export async function nativeCommand(argv) {
     console.log(usage);
     return;
   }
-  if (values.pm !== undefined && values.pm !== 'npm') {
-    throw Error('Native starters use npm. The composable create command supports npm, pnpm, Yarn and Bun.');
-  }
   if (values.install && action !== 'create') throw Error('--install requires native create.');
   if (action === 'list' && positionals.length === 1) {
-    if (values.ui !== undefined) throw Error('--ui requires a TanStack Start project.');
+    if (values.ui !== undefined || values.pm !== undefined) throw Error('--ui and --pm apply to native plan and create.');
     const rows = nativeStarters;
     console.log(values.json ? JSON.stringify(rows, null, 2) : rows.map(row => row.id + '  ' + row.title + '  ' + row.generator).join('\n'));
     return;
@@ -240,14 +247,18 @@ export async function nativeCommand(argv) {
   const id = framework === 'nextjs' ? 'next' : framework === 'nestjs' ? 'nest' : framework;
   if (!Object.hasOwn(adapters, id)) throw Error('Choose a native framework: ' + Object.keys(adapters).join(', '));
   if (!destination.trim() || ['.', '..'].includes(basename(destination))) throw Error('Choose a new named project directory.');
-  const plan = nativePlan(id, destination, values.ui);
+  const plan = nativePlan(id, destination, values.ui, values.pm);
   if (action === 'create') {
-    if (!values.json) console.error('Running ' + plan.generator + '…');
-    Object.assign(plan, await createNative(plan));
+    const message = 'Running ' + plan.generator;
+    if (!values.json) console.error(message + '…');
+    const started = Date.now();
+    const timer = !values.json && process.stderr.isTTY && setInterval(() => {
+      process.stderr.write('\r' + message + ' · ' + Math.floor((Date.now() - started) / 1000) + 's ');
+    }, 1000);
+    try { Object.assign(plan, await createNative(plan)); }
+    finally { if (timer) { clearInterval(timer); process.stderr.write('\r\x1b[2K'); } }
     if (values.install) {
-      const [exe, ...launcher] = npmLauncher();
-      try { await run(exe, [...launcher, 'install'], { cwd: plan.destination, maxBuffer: 8 * 1024 * 1024 }); }
-      catch (error) { throw Error('Starter created at ' + plan.destination + '. Retry npm install there. ' + (error.stderr || error.message)); }
+      install({ hasJs: true, pm: plan.packageManager, packageManagerVersion: managers[plan.packageManager].version }, plan.destination);
       plan.nextSteps = plan.nextSteps.slice(1);
     }
   }

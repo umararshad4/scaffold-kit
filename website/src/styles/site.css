@@ -18,7 +18,7 @@
   --sl-sidebar-width: 15.5rem;
   --sl-nav-pad-x: clamp(1rem, 3vw, 3rem);
   --sl-color-white: #eff6ef;
-  --sl-color-black: #111614;
+  --sl-color-black: #111418;
   --sl-color-gray-1: #e0eae2;
   --sl-color-gray-2: #c5d1c8;
   --sl-color-gray-3: #a6b3aa;
@@ -28,11 +28,11 @@
   --sl-color-accent-low: #1d382c;
   --sl-color-accent: #83cfa4;
   --sl-color-accent-high: #beedca;
-  --sl-color-bg-nav: #141d18;
-  --sl-color-bg-sidebar: #121b16;
-  --line: #33443a;
-  --paper: #111614;
-  --surface: #19241d;
+  --sl-color-bg-nav: #1b2128;
+  --sl-color-bg-sidebar: #171b21;
+  --line: #3f4d57;
+  --paper: #111418;
+  --surface: #202830;
   --link: #a6e6bc;
   --line-control: #697b6f;
 }
@@ -90,3 +90,10 @@ h1 { font-size: clamp(2.1rem, 3.6vw, 3.3rem); font-weight: 680; line-height: 1.0
   color: #132e20;
 }
 .expressive-code .copy .feedback.show { visibility: visible; }
+
+:root:has(kit-composer) { --sl-content-width: 75rem; }
+:root:has(kit-composer) .sl-container { margin-inline:auto; }
+:root:has(kit-composer) .content-panel { padding:0 clamp(1rem,4vw,3rem); border:0; }
+:root:has(kit-composer) .content-panel:has(h1#_top):not(:has(kit-composer)) { display:none; }
+:root:has(kit-composer) .sl-markdown-content {margin-top:0;}
+kit-composer [hidden] { display:none !important; }

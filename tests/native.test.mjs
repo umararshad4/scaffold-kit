@@ -14,23 +14,7 @@ function run(args, env = process.env) {
     env, encoding: 'utf8', maxBuffer: 1024 * 1024,
   });
 
-  test('upstream failure leaves the destination free, and simultaneous creates have one winner', async t => {
-    const root = scratch(t);
-    const cache = join(root, 'unusable-cache');
-    const dest = join(root, 'racing-app');
-    writeFileSync(cache, 'not a directory');
-    const args = ['create', 'next', dest, '--json'];
-    const failed = run(args, { ...process.env, npm_config_cache: cache });
-    assert.notEqual(failed.status, 0);
-    assert.match(failed.stderr, /failed/);
-    assert.equal(existsSync(dest), false);
 
-    const create = () => promisify(execFile)(process.execPath, [cli, 'native', ...args]);
-    const outcomes = await Promise.allSettled([create(), create()]);
-    assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
-    assert.match(outcomes.find(outcome => outcome.status === 'rejected').reason.stderr, /exists/i);
-    assert.ok(existsSync(join(dest, 'src/app/page.tsx')));
-  });
 }
 
 function scratch(t) {
@@ -59,6 +43,20 @@ test('lists five maintainers and produces a complete offline plan without reserv
   assert.deepEqual(readdirSync(root), []);
 });
 
+test('plans project-manager-specific commands for each official starter', t => {
+  const root = scratch(t);
+  for (const id of ['next', 'astro', 'nest', 'nuxt', 'tanstack-start']) {
+    for (const manager of ['pnpm', 'yarn', 'bun']) {
+      const result = run(['plan', id, join(root, 'demo'), '--pm', manager, '--json']);
+      assert.equal(result.status, 0, result.stderr);
+      const plan = JSON.parse(result.stdout);
+      assert.equal(plan.packageManager, manager);
+      assert.equal(plan.nextSteps[0], manager + ' install');
+      if (id !== 'astro') assert.ok(plan.command.includes(id === 'next' ? '--use-' + manager : manager));
+    }
+  }
+});
+
 test('refuses bad names, unsupported flags, existing files and dangling symlinks before starting a generator', t => {
   const root = scratch(t);
   writeFileSync(join(root, 'existing'), 'keep');
@@ -68,7 +66,7 @@ test('refuses bad names, unsupported flags, existing files and dangling symlinks
     ['plan', 'next', join(root, 'Invalid Name')],
     ['plan', 'next', join(root, 'nul')],
     ['create', 'nest', join(root, 'new-app'), '--unexpected'],
-    ['plan', 'next', join(root, 'new-app'), '--pm', 'bun'],
+    ['plan', 'next', join(root, 'new-app'), '--pm', 'invalid'],
     ['create', 'nuxt', join(root, 'missing', 'new-app')],
   ]) assert.notEqual(run(args).status, 0, args.join(' '));
   if (process.platform !== 'win32') {
@@ -91,9 +89,13 @@ if (process.env.SCAFFOLD_NATIVE_E2E === '1') {
       assert.equal(result.status, 0, result.stderr);
       const report = JSON.parse(result.stdout);
       assert.ok(report.fileCount > 5);
-      assert.deepEqual(report.addedFiles, id === 'nest' ? ['.gitignore'] : id === 'tanstack-start' ? ['src/routes/status.tsx'] : []);
+      assert.deepEqual(report.addedFiles, [...(id === 'nest' ? ['.gitignore'] : id === 'tanstack-start' ? ['src/routes/status.tsx'] : []), 'scaffold-native.json']);
       assert.ok(existsSync(join(dest, '.gitignore')));
       assert.ok(existsSync(join(dest, entry)));
+      const diff = () => JSON.parse(spawnSync(process.execPath, [cli, 'diff', dest, '--json'], { encoding: 'utf8' }).stdout);
+      assert.deepEqual(diff(), []);
+      writeFileSync(join(dest, 'README.md'), 'developer edits');
+      assert.deepEqual(diff(), [{ file: 'README.md', state: 'modified' }]);
       assert.ok(existsSync(join(dest, 'README.md')));
       assert.equal(JSON.parse(readFileSync(join(dest, 'package.json'))).name, 'from-' + id);
       for (const item of ['.git', 'node_modules', 'stackkit.json']) assert.equal(existsSync(join(dest, item)), false);

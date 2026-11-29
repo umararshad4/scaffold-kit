@@ -1,38 +1,42 @@
 ---
 title: Install and run
-description: Install the private release, create a project, and make your first request.
+description: Run the CLI, create a project, and make your first request.
 ---
 import { Code } from '@astrojs/starlight/components';
 import InstallCommand from '../../../components/InstallCommand.astro';
 import cli from '../../../../../package.json';
 
-## Install the CLI
+## Open the builder
 
 <InstallCommand />
 
-Run it in the parent directory for your next project. The installer uses your GitHub CLI login and npm's global prefix. If that location is read-only, it selects a user directory and prints any PATH change you need. On Linux, WSL, and macOS use the first command tab. For PowerShell or Command Prompt choose **Windows**. To install without opening the builder, change the end of the command to `| node - --no-launch`.
+Install Node.js 22.13 or newer and run the command from the parent directory for your new project. For a permanent `scaffold-kit` command, run `npm install --global @king4red/create-scaffold-kit`.
 
 ## Create your first project
 
 1. Choose **Build a custom stack**, then enter a new directory name.
-2. Pick a project type. The builder shows the frameworks, runtimes and libraries available for that type. Choose **Review project** to accept the other defaults.
+2. Pick a project type. The builder shows the frameworks, runtimes and libraries available for that type. On **Choose add-ons**, press **Space** to toggle an integration, then **Enter** to review.
 3. Review the files. Turn **Install dependencies** on if you want them installed now, then choose **Create project** or **Create and install**.
 4. Open the new directory and run the start command printed by the CLI. Its README lists the commands and ports for your stack.
 
 To create a React and Fastify workspace directly:
 
 ```sh
-scaffold-kit create my-app --preset fullstack --install
+npm create @king4red/scaffold-kit@latest my-app -- --preset fullstack --install
 cd my-app
 ```
 
 After running the printed start command, open [localhost:5173](http://localhost:5173/). Check the API through the web app with `curl -fsS http://localhost:5173/api/health`.
 
+## Private release installer
+
+With `gh` signed in to the private repository, download and inspect [the installer](/install.cjs), then run `node install.cjs`. Use `--no-launch` in unattended sessions.
+
 ## Install from an archive
 
 Download the tarball and `SHA256SUMS` from the [private GitHub releases](https://github.com/umararshad4/scaffold-kit/releases). Compare its SHA-256 digest, then install from the download directory:
 
-<Code lang="sh" code={'npm install --global --offline ./' + cli.name + '-' + cli.version + '.tgz'} />
+<Code lang="sh" code={'npm install --global --offline ./' + cli.name.replace(/^@/, '').replace('/', '-') + '-' + cli.version + '.tgz'} />
 
 Run `scaffold-kit --version` to check the installation or `scaffold-kit` to reopen the builder.
 

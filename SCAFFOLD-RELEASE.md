@@ -1,9 +1,10 @@
-# Release guide
+# Release Scaffold Kit
 
-Push a maintainer-created version tag such as `v1.2.3` to run the GitHub Release workflow. A prerelease tag such as `v1.2.3-rc.1` creates a prerelease. The workflow generates GitHub release notes.
+1. Update the CLI version in `package.json` and the docs version in `website/package.json`.
+2. Run `npm test`, `npm run check:tui`, `npm run check:catalog`, and the integration checks for changed recipes. Build the site with `npm --prefix website run build`.
+3. From a clean checkout, pack the CLI with `npx --yes npm@11.20.0 pack --ignore-scripts --pack-destination dist`. Inspect the file list. Test the archive in an empty directory.
+4. Publish that archive with `npm publish ./dist/king4red-create-scaffold-kit-<version>.tgz --access public`. Verify the registry integrity against the local archive and run `npm create @king4red/scaffold-kit@<version> -- --version`.
+5. Push a matching `v<version>` tag. GitHub builds the release archive from tagged source and attaches it with SHA256SUMS in the private repository.
+6. Deploy the docs with `npm --prefix website run deploy`. Check the live install command and recipe preview.
 
-List optional files in `.github/scaffold-release-assets.txt`, one relative path per line. Use asset filenames containing letters, numbers, underscores, dots or hyphens, beginning with a letter, number or underscore. The tagged checkout must contain each file. Use `{version}` for the tag without its leading v. The workflow attaches the files and a SHA-256 manifest. Download the assets together and run `sha256sum -c SHA256SUMS`. A rerun compares requested assets on an existing published release. Review an existing draft before retrying.
-
-## Optional registry publication
-
-To preview an additional publication workflow, run `scaffold-kit release . --publish npm`, `--publish pypi` or `--publish container`. Review the changes and repeat with `--apply`. Each workflow runs manually on a selected tag in the release environment. Configure an approval rule for that environment. For npm and PyPI, register the exact repository, workflow filename and environment as a trusted publisher. For GHCR, allow the repository to write packages. For npm publication, commit package-lock.json or npm-shrinkwrap.json for the frozen npm ci build. Commit build inputs and review the generated workflow before dispatching.
+Registry credentials belong in the maintainer’s npm configuration. The npm package contains the runtime, templates, SDK, agent instructions and README. The docs Worker and repository development files ship separately.

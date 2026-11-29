@@ -4,8 +4,8 @@ import { publicationTargets } from './releases.mjs';
 import { additions } from './add.mjs';
 
 export const fields = {
-  mode: 'Project type', frontend: 'Frontend framework', backend: 'Backend framework', pm: 'JS package manager',
-  runtime: 'API runtime', ui: 'UI components', router: 'Router', language: 'React language',
+  lint: 'Code quality', testing: 'Frontend tests', mode: 'Project type', frontend: 'Frontend framework', backend: 'Backend framework', pm: 'JS package manager',
+  runtime: 'API runtime', ui: 'UI components', router: 'Router', language: 'Web language',
   architecture: 'Architecture', structure: 'Source layout', database: 'Database', orm: 'ORM',
   style: 'Styling', sync: 'Browser sync', auth: 'API authentication', deploy: 'Deployment files', ci: 'GitHub Actions', release: 'Release policy',
 };
@@ -13,7 +13,7 @@ export const names = {
   frontend: 'Frontend', backend: 'API', fullstack: 'Full stack', none: 'None',
   react: 'React', vue: 'Vue', svelte: 'Svelte', preact: 'Preact', solid: 'Solid', vanilla: 'Vanilla JavaScript',
   tags: 'Tagged GitHub Releases', 'release-please': 'Release Please', changesets: 'Changesets',
-  python: 'Python', uv: 'uv', pypi: 'PyPI', container: 'GitHub Container Registry',
+  biome: 'Biome', ruff: 'Ruff', vitest: 'Vitest', python: 'Python', uv: 'uv', pypi: 'PyPI', container: 'GitHub Container Registry',
   node: 'Node.js', typescript: 'TypeScript', javascript: 'JavaScript', 'tanstack-router': 'TanStack Router', 'react-router': 'React Router',
   'shadcn-base': 'shadcn/ui (Base UI)', 'shadcn-radix': 'shadcn/ui (Radix)', 'base-ui': 'Base UI', radix: 'Radix Primitives',
   fastify: 'Fastify', express: 'Express', hono: 'Hono', fastapi: 'FastAPI',
@@ -21,7 +21,7 @@ export const names = {
   single: 'Single app', workspace: 'Workspace', microfrontend: 'Microfrontend',
   feature: 'By feature', layered: 'By layer', css: 'Plain CSS', tailwind: 'Tailwind CSS',
   sqlite: 'SQLite', postgres: 'PostgreSQL', drizzle: 'Drizzle', sqlalchemy: 'SQLAlchemy',
-  yjs: 'Yjs', bearer: 'Bearer token', docker: 'Docker Compose', render: 'Render', netlify: 'Netlify', true: 'Enabled', false: 'Off',
+  yjs: 'Yjs', session: 'Email and password sessions', bearer: 'Bearer token', docker: 'Docker Compose', render: 'Render', netlify: 'Netlify', true: 'Enabled', false: 'Off',
 };
 const presetLabels = {
   web: 'Web app', api: 'API service', fullstack: 'Full stack',
@@ -46,28 +46,30 @@ function field(key, label, note) {
 export const directory = [
   { id: 'frontend', title: 'Frontend', guide: '/guides/presets/', rows: [
     field('frontend', 'Vite frontends', 'Vite builds each web recipe. Choose a backend-only project to omit the frontend.'),
-    field('language', 'React language', 'Routing and component profiles select TypeScript automatically.'),
+    field('language', 'Web language', 'React, Vue, Svelte, Preact and Solid default to TypeScript. Vanilla uses JavaScript.'),
     field('router', 'Routing', 'Client-side routing for React. TanStack Start includes its own router.'),
     field('style', 'Styling', 'Plain CSS or Tailwind for web apps. Backend-only recipes omit styling.'),
     field('ui', 'Component libraries', 'For React or TanStack Start. Both shadcn/ui variants include Tailwind.'),
   ] },
   { id: 'backend', title: 'Backend', guide: '/guides/presets/', rows: [
     field('backend', 'API frameworks', 'Fastify, Express and Hono support JavaScript APIs. FastAPI uses Python.'),
-    field('auth', 'Authentication', 'Bearer protects an example API route with a server-side token.'),
+    field('auth', 'Authentication', 'Choose bearer for a shared service credential, or email and password sessions with Better Auth for Hono on Node.js with SQLite.'),
   ] },
   { id: 'toolchain', title: 'Runtimes & tools', guide: '/guides/presets/', rows: [
     field('runtime', 'JavaScript runtimes', 'Node.js runs any JavaScript API. Bun as a server runtime requires Hono.'),
+    field('lint', 'Lint and format', 'Biome supports JavaScript projects. Ruff supports FastAPI.'),
+    field('testing', 'Frontend tests', 'Vitest runs the web project tests.'),
     field('pm', 'JS package managers', 'Pick the installer independently of the server runtime.'),
     row('python', 'Python toolchain', ['python', 'uv'], 'FastAPI uses Python 3.11+ and uv. A mixed workspace keeps both lockfiles.'),
   ] },
   { id: 'native', title: 'Official starters', guide: '/guides/native/', rows: [
     { id: 'native', label: 'Upstream generators', flag: 'native create', options: nativeStarters.map(({ id: value, title, generator }) => ({
       value, label: title.split(' · ')[0], description: title.split(' · ')[1], generator,
-    })), note: 'Each runs a pinned upstream generator with npm. TanStack Start adds React SSR, server functions and a local Workers preview.' },
+    })), note: 'npm exec runs the upstream generator. Choose npm, pnpm, Yarn or Bun to install and run the project. TanStack Start adds React SSR, server functions and a local Workers preview.' },
   ] },
   { id: 'data', title: 'Data & sync', guide: '/guides/presets/', rows: [
     field('database', 'Databases', 'SQLite stores a local file. PostgreSQL connects using DATABASE_URL. Both require an API.'),
-    field('orm', 'ORMs', 'Drizzle needs a JavaScript API with PostgreSQL. SQLAlchemy supports both databases with FastAPI.'),
+    field('orm', 'ORMs', 'Drizzle supports JavaScript APIs with PostgreSQL and Hono on Bun with SQLite. SQLAlchemy supports both databases with FastAPI.'),
     field('sync', 'Browser sync', 'Yjs persists to IndexedDB and syncs between tabs in the same browser profile.'),
   ] },
   { id: 'project', title: 'Project structure', guide: '/guides/builder/', rows: [

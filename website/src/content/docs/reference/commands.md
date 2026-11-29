@@ -32,11 +32,11 @@ scaffold-kit doctor ./portal --json
 scaffold-kit diff ./portal --json
 ```
 
-An omitted directory defaults to the current directory. These commands read `stackkit.json`. `manage` opens an interactive terminal. The other three accept `--json`.
+An omitted directory defaults to the current directory. These commands read a composable recipe’s `stackkit.json` or a native starter’s `scaffold-native.json`. `manage` opens an interactive terminal. The other three accept `--json`.
 
 - **install** runs the selected managers, using frozen installs when locks exist. JSON output includes the actual start command.
 - **doctor** checks local tools, dependencies, and locks. A failed check produces a nonzero exit.
-- **diff** reports modified or missing recipe-owned paths. It returns a nonzero exit when drift exists.
+- **diff** reports modified or missing generated paths. Native starters use their initial file hashes. It returns a nonzero exit when drift exists.
 
 ## Add or upgrade
 
@@ -81,11 +81,11 @@ scaffold-kit preset clear
 
 ```sh
 scaffold-kit native list [--json]
-scaffold-kit native plan <id> <new-dir> [--json]
-scaffold-kit native create <id> <new-dir> [--json]
+scaffold-kit native plan <id> <new-dir> [--pm <manager>] [--json]
+scaffold-kit native create <id> <new-dir> [--pm <manager>] [--json]
 ```
 
-The supported IDs are `next`, `nuxt`, `astro`, `nest`, and `tanstack-start`. The Start adapter accepts `--ui`. Native creation accepts `--install` for an npm install after generation. `native create` runs a pinned upstream generator. Use its project README and the start command printed on completion. See [Native starters](/guides/native/).
+The supported IDs are `next`, `nuxt`, `astro`, `nest`, and `tanstack-start`. The Start adapter accepts `--ui`. Use `--pm npm|pnpm|yarn|bun` on either plan or create. Add `--install` on create to install with that manager and write its lockfile. `native create` runs a pinned upstream generator. Use its project README and the start command printed on completion. See [Native starters](/guides/native/).
 
 ## Automate with JSON
 

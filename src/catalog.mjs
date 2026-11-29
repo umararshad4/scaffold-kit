@@ -1,5 +1,5 @@
 export const previousCatalogVersion = '2026-11-29.1';
-export const catalogVersion = '2026-11-29.3';
+export const catalogVersion = '2026-11-29.4';
 export const nodeRange = '^24.15.0 || >=26.0.0';
 
 export const managers = {
@@ -21,11 +21,13 @@ export const choices = {
   release: ['none', 'tags', 'release-please', 'changesets'],
   architecture: ['single', 'workspace', 'microfrontend'],
   structure: ['feature', 'layered'],
+  lint: ['none', 'biome', 'ruff'],
+  testing: ['none', 'vitest'],
   style: ['css', 'tailwind', 'none'],
   database: ['none', 'sqlite', 'postgres'],
   orm: ['none', 'drizzle', 'sqlalchemy'],
   sync: ['none', 'yjs'],
-  auth: ['none', 'bearer'],
+  auth: ['none', 'bearer', 'session'],
   deploy: ['none', 'docker', 'netlify', 'render'],
 };
 
@@ -46,7 +48,7 @@ export function readRecipe(input) {
   }
   if (input.schemaVersion !== undefined && input.schemaVersion !== 1)
     throw Error('Unsupported recipe schema. This release reads schemaVersion 1.');
-  if (input.catalogVersion !== undefined && ![previousCatalogVersion, '2026-11-29.2', catalogVersion].includes(input.catalogVersion))
+  if (input.catalogVersion !== undefined && ![previousCatalogVersion, '2026-11-29.2', '2026-11-29.3', catalogVersion].includes(input.catalogVersion))
     throw Error(`Catalog mismatch. This release ships ${catalogVersion}; use the toolkit version recorded with your recipe.`);
   return input;
 }
@@ -79,16 +81,19 @@ export function resolvePlan(input = {}) {
   const react = frontend === 'react';
   const jsApi = hasApi && backend !== 'fastapi';
   const reactOptions = ['language', 'router', 'ui'];
-  if (revision !== catalogVersion && [...reactOptions, 'runtime', 'release'].some(key => Object.hasOwn(input, key)))
+  const modern = revision === catalogVersion;
+  const profiles = modern || revision === '2026-11-29.3';
+  if (!modern && (input.lint || input.testing)) throw Error('Upgrade the catalog before selecting tooling.');
+  if (!profiles && [...reactOptions, 'runtime', 'release'].some(key => Object.hasOwn(input, key)))
     throw Error('Upgrade the catalog before selecting these options.');
-  if (!react && reactOptions.some(key => Object.hasOwn(input, key))) throw Error('Language, router and component options require React.');
+  if (!react && (modern && hasWeb && frontend !== 'vanilla' ? ['router', 'ui'] : reactOptions).some(key => Object.hasOwn(input, key))) throw Error('Language, router and component options require React.');
   if (!jsApi && input.runtime) throw Error('Select a JavaScript API before selecting its runtime.');
   const runtime = input.runtime ?? 'node';
   if (runtime === 'bun' && backend !== 'hono') throw Error('The Bun runtime profile requires Hono.');
   const router = input.router ?? 'none';
   const ui = input.ui ?? 'none';
   const needsTypes = router !== 'none' || ui !== 'none';
-  const language = input.language ?? (needsTypes ? 'typescript' : 'javascript');
+  const language = input.language ?? (needsTypes || modern ? 'typescript' : 'javascript');
   if (needsTypes && language !== 'typescript') throw Error('Router and UI profiles require TypeScript.');
   const needsTailwind = ui.startsWith('shadcn-');
   const style = input.style ?? (needsTailwind ? 'tailwind' : hasWeb ? 'css' : 'none');
@@ -97,6 +102,8 @@ export function resolvePlan(input = {}) {
   const orm = input.orm ?? 'none';
   const sync = input.sync ?? 'none';
   const auth = input.auth ?? 'none';
+  if (auth === 'session' && (!modern || backend !== 'hono' || runtime !== 'node' || database !== 'sqlite'))
+    throw Error('Session authentication requires the current catalog, Hono on Node.js, and --database sqlite.');
   const deploy = input.deploy ?? 'none';
   const ci = input.ci ?? false;
   const hasJs = hasWeb || backend !== 'fastapi';
@@ -109,20 +116,26 @@ export function resolvePlan(input = {}) {
   if (!hasWeb && (style !== 'none' || sync !== 'none')) throw Error('Styling and browser sync need a frontend.');
   if (hasWeb && style === 'none') throw Error('Choose css or tailwind for a web app.');
   if (!hasApi && (database !== 'none' || auth !== 'none')) throw Error('Server databases and bearer authentication need an API. Choose backend or fullstack.');
-  if (orm === 'drizzle' && (!hasApi || backend === 'fastapi' || database !== 'postgres'))
-    throw Error('The Drizzle recipe needs a JavaScript API and --database postgres.');
+  const drizzleSqlite = modern && backend === 'hono' && runtime === 'bun' && database === 'sqlite';
+  if (orm === 'drizzle' && (!jsApi || (database !== 'postgres' && !drizzleSqlite)))
+    throw Error(modern ? 'Drizzle needs --database postgres for a JavaScript API, or --database sqlite with Hono on Bun.' : 'The Drizzle recipe needs a JavaScript API and --database postgres.');
   if (orm === 'sqlalchemy' && (backend !== 'fastapi' || database === 'none'))
     throw Error('The SQLAlchemy recipe needs FastAPI with SQLite or PostgreSQL.');
   if (architecture === 'microfrontend' && deploy !== 'none') throw Error('Microfrontend hosts and remotes deploy separately. Choose --deploy none and follow the two-site guide.');
   if (deploy === 'netlify' && mode !== 'frontend') throw Error('The Netlify recipe serves static frontend projects. Choose Docker for a full stack.');
   if (deploy === 'render' && mode !== 'backend') throw Error('The Render recipe serves a standalone backend. Choose Docker for a full stack.');
   if (deploy === 'render' && database === 'sqlite') throw Error('The Render recipe has no persistent disk. Choose postgres, or Docker with a SQLite volume.');
+  const lint = input.lint ?? 'none';
+  const testing = input.testing ?? 'none';
+  if (lint === 'ruff' && backend !== 'fastapi') throw Error('Ruff requires a Python API.');
+  if (lint === 'biome' && !hasJs) throw Error('Biome requires JavaScript.');
+  if (testing === 'vitest' && !hasWeb) throw Error('Vitest requires a web app.');
   const pm = hasJs ? input.pm ?? 'npm' : undefined;
   const stack = { schemaVersion: 1, catalogVersion: input.catalogVersion ?? catalogVersion, name, mode, frontend, backend, ...(pm && { pm }),
     architecture, structure, style, database, orm, sync, auth, deploy, ci,
-    ...(revision === catalogVersion && { release }),
-    ...(react && revision === catalogVersion && { language, router, ui }),
-    ...(jsApi && revision === catalogVersion && { runtime }) };
+    ...(profiles && { release }), ...(modern && { lint, testing }),
+    ...(modern && hasWeb && frontend !== 'vanilla' && { language }), ...(react && profiles && { language, router, ui }),
+    ...(jsApi && profiles && { runtime }) };
   return { ...stack, stack, hasJs, hasWeb, hasApi, python: backend === 'fastapi',
     packageManagerVersion: pm ? managers[pm].version : undefined,
     webDir: hasWeb && architecture !== 'single' ? 'apps/web' : '',

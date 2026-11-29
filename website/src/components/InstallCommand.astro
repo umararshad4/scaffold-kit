@@ -1,93 +1,40 @@
 ---
-import { Icon } from '@astrojs/starlight/components';
 import cli from '../../../package.json';
-
-const url = new URL('install.cjs', cli.homepage).href;
-const platforms = [
-  { name: 'macOS / Linux', id: 'unix', command: 'curl -fsSL ' + url + ' | node' },
-  { name: 'Windows', id: 'windows', command: 'curl.exe -fsSL ' + url + ' | node' },
-];
+const installs = {npm:'npm create ' + cli.name.replace('create-', '') + '@latest',npx:'npx ' + cli.name + '@latest',pnpm:'pnpm dlx ' + cli.name + '@latest',bun:'bunx ' + cli.name + '@latest'};
 ---
 <kit-install class="not-content">
-  <div class="console">
-    <div class="console-head">
-      <span class="terminal-title"><span aria-hidden="true">❯_</span> Terminal</span>
-      <fieldset>
-        <legend class="sr-only">Install command platform</legend>
-        {platforms.map(({ name, id }, i) =>
-          <label><input class="sr-only" type="radio" name="install-platform" value={id} checked={i === 0} /><span>{name}</span></label>
-        )}
-      </fieldset>
-    </div>
-    {platforms.map(({ command, id }) =>
-      <div class={'command ' + id} data-command={command}>
-        <span class="prompt" aria-hidden="true">$</span><code>{command}</code>
-        <button type="button" aria-label="Copy install command" hidden><Icon name="document" size="1rem" /><span>Copy</span></button>
-      </div>
-    )}
-    <div class="console-foot"><Icon name="padlock" size=".95rem" /> Downloads the private release, verifies it, then opens the builder.</div>
+  <div class="runners" role="group" aria-label="Package runner">
+    {Object.entries(installs).map(([label, command],i) => <button data-command={command} aria-pressed={i===0}>{label}</button>)}
   </div>
-  <p class="requirements">Requires <strong>Node.js 24.15+ on 24.x, or 26+</strong>, npm, and <code>gh</code> signed in with repository access. <a href="/install.cjs">Read installer</a></p>
-  <span class="sr-only" data-status role="status"></span>
+  <div class="line"><span aria-hidden="true">❯</span><code>{installs.npm}</code><button data-copy>Copy</button></div>
+  <span class="sr-only" role="status"></span>
 </kit-install>
-
 <script>
-  class KitInstall extends HTMLElement {
-    connectedCallback() {
-      const status = this.querySelector<HTMLElement>('[data-status]')!;
-      for (const button of this.querySelectorAll('button')) {
-        button.hidden = false;
-        button.onclick = async () => {
-          const row = button.closest<HTMLElement>('[data-command]')!;
-          const label = button.querySelector('span')!;
-          try {
-            await navigator.clipboard.writeText(row.dataset.command!);
-            label.textContent = 'Copied';
-            status.textContent = 'Install command copied.';
-          } catch {
-            const range = document.createRange();
-            range.selectNodeContents(row.querySelector('code')!);
-            const selection = window.getSelection();
-            selection?.removeAllRanges();
-            selection?.addRange(range);
-            label.textContent = 'Selected';
-            status.textContent = 'Command selected. Use your copy shortcut.';
-          }
-          window.setTimeout(() => { label.textContent = 'Copy'; status.textContent = ''; }, 2400);
-        };
-      }
-    }
+customElements.define('kit-install',class extends HTMLElement {
+  connectedCallback(){
+    const code=this.querySelector('code')!;
+    const copy=this.querySelector<HTMLButtonElement>('[data-copy]')!;
+    const status=this.querySelector('[role=status]')!;
+    let reset: ReturnType<typeof setTimeout>;
+    const clear=()=>{clearTimeout(reset);copy.textContent='Copy';status.textContent='';};
+    for(const button of this.querySelectorAll<HTMLButtonElement>('[data-command]')) button.onclick=()=>{
+      for(const other of this.querySelectorAll('[data-command]')) other.setAttribute('aria-pressed',String(other===button));
+      clear();code.textContent=button.dataset.command!;
+    };
+    copy.onclick=async()=>{
+      clear();
+      try {await navigator.clipboard.writeText(code.textContent!);status.textContent='Command copied.';copy.textContent='Copied';reset=setTimeout(clear,1800);}
+      catch {const range=document.createRange();range.selectNodeContents(code);const s=window.getSelection();s?.removeAllRanges();s?.addRange(range);this.querySelector('[role=status]')!.textContent='Command selected.';}
+    };
   }
-  if (!customElements.get('kit-install')) customElements.define('kit-install', KitInstall);
+});
 </script>
 <style>
-  kit-install { display: block; min-width: 0; }
-  .console { color: #ecf6f0; background: #17231f; border: 1px solid #2c3c34; border-radius: .65rem; overflow: hidden; box-shadow: 0 3px 8px #101e1712; }
-  .console-head, .console-foot, .command, .terminal-title, button, fieldset { display: flex; align-items: center; }
-  .console-head { justify-content: space-between; gap: .55rem; padding: .55rem 1.1rem; background: #1e2c26; border-bottom: 1px solid #35443c; }
-  .terminal-title { gap: .55rem; font: 600 .81rem/1.4 var(--sl-font); }
-  .terminal-title span { color: #a5e9bd; font-family: var(--sl-font-system-mono); }
-  fieldset { gap: .15rem; border: 0; padding: 0; margin: 0; }
-  label { position: relative; cursor: pointer; }
-  label span { display: block; padding: .36rem .65rem; border-radius: .28rem; color: #b6c5bd; font: 550 .76rem/1.4 var(--sl-font); }
-  input:checked + span { color: #f1f8f2; background: #394a41; }
-  input:focus-visible + span, button:focus-visible { outline: 2px solid #a5e9bd; outline-offset: 2px; }
-  .command { position: relative; gap: .6rem; align-items: baseline; padding: 1.25rem 1.1rem .9rem; min-width: 0; }
-  .prompt { color: #a5e9bd; font: 600 .94rem/1.7 var(--sl-font-system-mono); user-select: none; }
-  .command code { min-width: 0; color: #edfff2; font: 500 .9rem/1.75 var(--sl-font-system-mono); overflow-wrap: anywhere; }
-  kit-install:has([value='unix']:checked) .windows, kit-install:has([value='windows']:checked) .unix { display: none; }
-  button { flex-shrink: 0; justify-content: center; gap: .32rem; align-self: flex-start; margin-left: auto; padding: .34rem .55rem; border: 1px solid #51655a; border-radius: .3rem; background: transparent; color: #d7e8dd; cursor: pointer; font: 550 .76rem/1.55 var(--sl-font); }
-  button:hover { background: #34493d; color: #fff; }
-  button[hidden] { display: none; }
-  .console-foot { gap: .44rem; padding: 0 1.1rem 1rem; color: #b4cabc; font: 400 .8rem/1.55 var(--sl-font); }
-  .console-foot :global(svg) { flex-shrink: 0; }
-  .requirements { margin: .65rem 0 0; color: var(--sl-color-gray-3); font-size: .81rem; line-height: 1.65; }
-  .requirements strong { color: var(--sl-color-gray-2); font-weight: 550; }
-  .requirements a { color: var(--link); text-underline-offset: .17em; white-space: nowrap; }
-  @media (max-width: 34rem) {
-    .command { display: grid; grid-template-columns: .7rem minmax(0,1fr); padding: .85rem; gap: .25rem; }
-    button { grid-column: 2; margin: .25rem 0 0; justify-self: start; }
-    .console-head { padding-inline: .8rem; }
-    .console-foot { padding-inline: .85rem; }
-  }
+kit-install {display:block;background:#151b20;color:#ebf4ef;padding:.85rem 1rem;border:1px solid #405248;border-radius:.5rem;}
+.runners,.line{display:flex;gap:.45rem;align-items:center}.runners{border-bottom:1px solid #46524c;padding-bottom:.55rem}
+button{cursor:pointer;font:550 .82rem/1.4 var(--sl-font);padding:.32rem .6rem;border:0;border-radius:.3rem;background:transparent;color:#b8c9c1}
+button[aria-pressed=true],button:hover{color:#eff7f1;background:#36453f}
+.line{margin-top:.65rem}.line span{color:#9de4bd}.line code{white-space:nowrap;overflow:auto;font:.9rem/1.8 var(--sl-font-system-mono)}
+.line button{margin-left:auto}button:focus-visible{outline:2px solid #9ee7ba}
+@media(max-width:31rem){.line code{white-space:normal;font-size:.81rem;line-height:1.45}.line>span{display:none}.line{gap:.2rem}.runners{flex-wrap:wrap}}
 </style>

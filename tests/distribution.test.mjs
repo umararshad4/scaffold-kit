@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-test('the packed private CLI installs offline and generates projects outside its checkout', t => {
+test('the packed public CLI installs offline and generates projects outside its checkout', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'scaffold-kit-distribution-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = { ...process.env, npm_config_cache: join(cwd, 'cache'), npm_config_offline: 'true',
@@ -30,14 +30,22 @@ test('the packed private CLI installs offline and generates projects outside its
   // npm 12 keys the pack report by package name. Earlier releases return an array.
   const [packed] = Object.values(JSON.parse(npm(['pack', '--json', '--ignore-scripts'], root)));
   const paths = packed.files.map(file => file.path);
-  for (const required of ['templates/workspace.mjs', 'docs/project-scaffolding-toolkit.md', 'src/terminal.mjs',
-    'src/manage.mjs', 'scripts/check-wizard-pty.py']) assert.ok(paths.includes(required), required);
-  assert.ok(paths.every(path => /^(?:cli\.mjs|README\.md|package\.json|(?:docs|scripts|src|templates|tests)\/.+)$/.test(path)));
+  for (const required of ['templates/workspace.mjs', 'SKILL.md', 'src/terminal.mjs',
+    'src/manage.mjs', 'create.mjs']) assert.ok(paths.includes(required), required);
+  assert.ok(paths.every(path => /^(?:create\.mjs|SKILL\.md|cli\.mjs|README\.md|package\.json|(?:src|templates)\/.+)$/.test(path)));
 
   writeFileSync(join(cwd, 'package.json'), JSON.stringify({ private: true, scripts: { kit: 'scaffold-kit' } }));
   npm(['install', '--offline', '--ignore-scripts', './' + packed.filename]);
   const installed = JSON.parse(readFileSync(join(cwd, 'node_modules', packed.name, 'package.json')));
-  assert.equal(installed.private, true);
+  assert.equal(installed.publishConfig.access, 'public');
+  const creator = spawnSync(process.execPath, [join(cwd, 'node_modules', packed.name, installed.bin['create-scaffold-kit']), 'runner-project', '--preset', 'web', '--json'], { cwd, env, encoding: 'utf8' });
+  assert.equal(creator.status, 0, creator.stderr);
+  assert.equal(JSON.parse(creator.stdout).stack.name, 'runner-project');
+  const sdk = spawnSync(process.execPath, ['--input-type=module', '-e',
+    "import { resolvePlan, render } from '@king4red/create-scaffold-kit'; console.log(Object.keys(render(resolvePlan({ name: 'sdk-demo' }))).length)"],
+    { cwd, env, encoding: 'utf8' });
+  assert.equal(sdk.status, 0, sdk.stderr);
+  assert.ok(Number(sdk.stdout) > 5);
   const exec = args => JSON.parse(npm(['run', '--silent', 'kit', '--', ...args, '--json']));
   assert.deepEqual(exec(['native', 'list']).map(row => row.id).sort(), ['astro', 'nest', 'next', 'nuxt', 'tanstack-start']);
   const options = ['example', '--preset', 'python-web', '--architecture', 'microfrontend', '--sync', 'yjs'];

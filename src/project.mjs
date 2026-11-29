@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { apiFiles } from './api.mjs';
+import { addHonoClient, apiFiles } from './api.mjs';
 import { webFiles } from './web.mjs';
 import { operationsFiles } from './operations.mjs';
 import { managers, nodeRange } from './catalog.mjs';
 import { newProjectReleaseFiles } from './releases.mjs';
+import { addPythonContract } from './contracts.mjs';
+import { addMigrations } from './migrations.mjs';
+import { addUserAuth } from './user-auth.mjs';
+import { addTooling } from './tooling.mjs';
 import { guide } from './guide.mjs';
 
 const json = value => JSON.stringify(value, null, 2) + '\n';
@@ -45,6 +49,11 @@ export function render(plan) {
       files[file] = body;
     }
   }
+  addPythonContract(plan, files);
+  addHonoClient(plan, files);
+  addUserAuth(plan, files);
+  addTooling(plan, files);
+  addMigrations(plan, files);
   if (plan.hasJs) {
     const root = JSON.parse(files['package.json']);
     root.packageManager = plan.pm + '@' + managers[plan.pm].version;

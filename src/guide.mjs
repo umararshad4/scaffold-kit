@@ -1,4 +1,4 @@
-import { previousCatalogVersion, managers } from './catalog.mjs';
+import { previousCatalogVersion, catalogVersion, managers } from './catalog.mjs';
 
 export function installSteps(plan) {
   const steps = [];
@@ -20,7 +20,7 @@ export function guide(p) {
   if (p.python) out.push('Install uv and a Python version matching the generated pyproject.toml.');
   out.push('', 'Run from this directory. If you created the project with --install, skip the installation lines.', '',
     code([...installSteps(p), devCommand(p)]), '');
-  if (p.hasWeb) out.push('Open http://localhost:5173. The counter exercises the framework’s local state.', '');
+  if (p.hasWeb) out.push(p.catalogVersion === catalogVersion ? 'Open http://localhost:5173. Complete a launch checklist item and reload to see your saved progress.' : 'Open http://localhost:5173. The counter exercises the framework’s local state.', '');
   if (p.hasApi) out.push('Check the running API from a second terminal.', '',
     code(['curl -fsS http://127.0.0.1:3001/api/health', 'curl -fsS http://127.0.0.1:3001/api/ready']), '');
   if (p.architecture !== 'single') out.push('The root dev script starts the selected apps together. Ctrl-C stops them. Start one on its own with ' +
@@ -34,6 +34,9 @@ export function guide(p) {
   if (p.mode === 'fullstack') out.push('## Connect the web app and API', '',
     'During development Vite forwards /api to http://127.0.0.1:3001. To use another API, set API_ORIGIN before starting Vite. For production, route /api to the API under the same origin. For separate origins, set VITE_API_ORIGIN before building and configure the API to allow your web origin. Any VITE_ variable is public browser configuration.', '');
   const apiPrefix = p.apiDir ? p.apiDir + '/' : '';
+  if (p.catalogVersion === catalogVersion && p.hasApi)
+    out.push('See [the tasks API guide](./' + apiPrefix + 'API.md) for routes, database setup and client usage.', '');
+  if (p.auth === 'session') out.push('Set the auth secret and public origin, then migrate the database as described in [the user session guide](./' + apiPrefix + 'AUTH.md).', '');
   if (p.database !== 'none' || p.auth === 'bearer') {
     out.push('## Configure the server', '', 'Pass these values in the API process environment. The placeholders in ' + apiPrefix + '.env.example describe the settings. Keep credentials out of source control and browser bundles.', '');
     if (p.database === 'sqlite') out.push('- SQLite uses ./app.sqlite under the API working directory by default. Set SQLITE_PATH to a writable persistent path in production.', '');
@@ -56,7 +59,11 @@ export function guide(p) {
   if (p.ui && p.ui !== 'none') out.push('Use the [component guide](./' + (p.webDir ? p.webDir + '/' : '') + 'UI.md) to customize the dialog and add another component.', '');
   if (p.router && p.router !== 'none') out.push('Configure your static host to serve index.html for app routes such as /guide/routing.', '');
   if (p.release && p.release !== 'none') out.push('See [SCAFFOLD-RELEASE.md](./SCAFFOLD-RELEASE.md) for your ' + p.release + ' release workflow.', '');
-  if (p.language === 'typescript') out.push('## React stack', '', 'This web app uses TypeScript. Router: ' + p.router + '. Components: ' + p.ui + '.', '');
+  if (p.frontend !== 'react' && p.language === 'typescript') out.push('The web app uses TypeScript. Run the typecheck script in the web directory.', '');
+  if (p.lint === 'ruff') out.push('From the API directory, run `uv run ruff check .` and `uv run ruff format .`.', '');
+  if (p.lint === 'biome') out.push('From the root, run `' + p.pm + ' run lint` or `' + p.pm + ' run format`.', '');
+  if (p.testing === 'vitest') out.push('From the web directory, run `' + p.pm + ' run test:web`.', '');
+  if (p.frontend === 'react' && p.language === 'typescript') out.push('## React stack', '', 'This web app uses TypeScript. Router: ' + p.router + '. Components: ' + p.ui + '.', '');
   const checks = p.hasJs ? [p.pm + ' run build', ...(p.hasApi ? [p.pm + ' run test'] : [])]
     : ['uv run python -m compileall -q main.py app', 'uv run python -m unittest discover -s tests'];
   out.push('## Build and check', '', code(checks), '');

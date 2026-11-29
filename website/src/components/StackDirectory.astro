@@ -1,6 +1,28 @@
 ---
 import { Icon } from '@astrojs/starlight/components';
 import { directory } from '../../../src/directory.mjs';
+import { choices, presets, resolvePlan } from '../../../src/catalog.mjs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+// Load the generator from its checkout so import.meta.url continues to locate its templates during prerendering.
+const { render } = await import(/* @vite-ignore */ pathToFileURL(resolve('../src/project.mjs')).href);
+function recipeLink(key, value) {
+  if (key === 'presets' || key === 'python') {
+    const recipe = key === 'presets' ? presets[value] : { backend: 'fastapi' };
+    render(resolvePlan(recipe));
+    return '/?' + new URLSearchParams(recipe) + '#composer';
+  }
+  if (!(key in choices) && key !== 'ci') return;
+  const options = [{}, ...Object.values(presets), { backend: 'hono', database: 'postgres' }, { backend: 'hono', database: 'sqlite' }, {backend: 'fastapi', database: 'sqlite'}];
+  for (const base of options) {
+    try {
+      const input = { ...base, [key]: key === 'ci' ? value === 'true' : value };
+      render(resolvePlan(input));
+      return '/?' + new URLSearchParams(Object.entries(input).map(([k,v])=>[k,String(v)])) + '#composer';
+    } catch { /* Try a starter with the required prerequisites. */ }
+  }
+  throw Error('Missing generator-checked catalog recipe for ' + key + '=' + value);
+}
 
 const { reference = false } = Astro.props;
 const GroupHeading = reference ? 'h2' : 'h3';
@@ -35,7 +57,11 @@ const icons = { frontend: 'window', backend: 'server', toolchain: 'setting', nat
             <div class="option-row" data-row={row.id} data-search={[row.label, row.id, row.flag, row.note, ...row.options.map(o => o.value + ' ' + o.label)].join(' ').toLowerCase()}>
               <dt>{row.label}</dt>
               <dd>
-                <ul aria-label={row.label}>{row.options.map(o => <li data-value={o.value}>{o.label}</li>)}</ul>
+                <ul aria-label={row.label}>{row.options.map(o => {
+                  const example = recipeLink(row.id, o.value);
+                  const evidence = example ? 'Generator checked' : group.id === 'native' ? 'Upstream adapter' : 'CLI workflow';
+                  return <li data-value={o.value}><a href={example ?? group.guide} title={evidence + ' · ' + o.label}>{o.label}</a></li>;
+                })}</ul>
                 {reference && <div class="rule">{row.flag && <code>{syntax(row)}</code>}<span>{row.note}</span></div>}
               </dd>
             </div>
@@ -88,6 +114,7 @@ const icons = { frontend: 'window', backend: 'server', toolchain: 'setting', nat
 </script>
 <style>
   stack-directory { display: block; min-width: 0; }
+  li a {color:var(--sl-color-accent-high);text-decoration:underline;text-decoration-color:var(--line-control);text-underline-offset:.2em} li a:hover{text-decoration-color:currentColor}
   [hidden] { display: none !important; }
   .category-buttons { display: none; }
   @media (min-width: 64rem) {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { managers } from './catalog.mjs';
+import { catalogVersion, managers } from './catalog.mjs';
 
 const layouts = {
   feature: { health: 'features/health/routes', private: 'features/private/routes', data: 'infrastructure' },
@@ -66,37 +66,42 @@ function serverLifecycle(backend, bun) {
   };
 }
 
-function jsApplication(backend, routes, databasePath, privateRoutes, bun) {
+function jsApplication(backend, routes, databasePath, privateRoutes, bun, tasks, session) {
   const { imports, setup } = nodeFrameworks[backend];
   const fastify = backend === 'fastify';
   const adapterImport = backend === 'hono' && !bun ? "\nimport { getRequestListener } from '@hono/node-server';" : '';
   const httpImports = fastify || bun ? '' : "import { once } from 'node:events';\nimport { createServer } from 'node:http';\n";
   const dbImport = databasePath ? "import { createDatabase } from './" + databasePath + "';\n" : '';
   const privateImport = privateRoutes ? "import { registerPrivateRoute } from './" + privateRoutes + "';\n" : '';
+  const accountImport = session ? "import { registerAccountRoutes } from './auth/session.mjs';\n" : '';
+  const taskImports = tasks ? "import { registerTasks } from './" + tasks.routes + "';\n" +
+    "import { " + (databasePath ? 'createTasks' : 'createMemoryTasks as createTasks') + " } from './" + tasks.store + "';\n" : '';
   const options = [
     "  host = '127.0.0.1',", '  port = 3001,',
     ...(databasePath ? ['  databaseEnv = process.env,'] : []),
+    ...(tasks ? ['  taskStore = createTasks(' + (databasePath ? 'databaseEnv' : '') + '),'] : []),
     ...(privateRoutes ? ['  authToken = process.env.APP_API_TOKEN,'] : []),
   ].join('\n');
   const dbSetup = databasePath ? '  const database = createDatabase(databaseEnv);\n' : '';
   const { listen, port, close } = serverLifecycle(backend, bun);
-  const closeBody = databasePath
+  const cleanup = [databasePath && 'database.close()', tasks && 'taskStore.close()', session && 'closeAccounts()'].filter(Boolean);
+  const closeBody = cleanup.length
     ? `      try {
         await ${close};
       } finally {
-        await database.close();
+        await ${cleanup.length === 1 ? cleanup[0] : 'Promise.all([' + cleanup.join(', ') + '])'};
       }`
     : '      await ' + close + ';';
 
   return `${httpImports}${imports}${adapterImport}
 import { registerRoutes } from './${routes}';
-${dbImport}${privateImport}
+${dbImport}${privateImport}${taskImports}${accountImport}
 export async function startApi({
 ${options}
 } = {}) {
 ${setup}
-${dbSetup}  registerRoutes(app${databasePath ? ', database.isReady' : ''});
-${privateRoutes ? '  registerPrivateRoute(app, authToken);\n' : ''}${listen}
+${dbSetup}${session ? '  const closeAccounts = registerAccountRoutes(app, databaseEnv);\n' : ''}  registerRoutes(app${databasePath ? ', database.isReady' : ''});
+${tasks ? '  registerTasks(app, taskStore);\n' : ''}${privateRoutes ? '  registerPrivateRoute(app, authToken);\n' : ''}${listen}
   return {
     port: ${port},
     async close() {
@@ -147,7 +152,7 @@ const bearerHandlers = {
   });`,
 };
 
-function nodeFiles({ name, backend, database, structure, auth, orm, pm, runtime }) {
+function nodeFiles({ name, backend, database, structure, auth, orm, pm, runtime, catalogVersion: revision }) {
   const bun = runtime === 'bun';
   const dependencies = { ...nodeFrameworks[backend].dependencies };
   if (bun) delete dependencies['@hono/node-server'];
@@ -180,9 +185,10 @@ function nodeFiles({ name, backend, database, structure, auth, orm, pm, runtime 
     sqlite: ", databaseEnv: { SQLITE_PATH: ':memory:' }",
     postgres: ", databaseEnv: { DATABASE_URL: process.env.TEST_DATABASE_URL }",
   };
+  const tasks = revision === catalogVersion ? taskPaths(structure, database) : null;
   const files = {
     'package.json': JSON.stringify(manifest, null, 2) + '\n',
-    'src/app.mjs': jsApplication(backend, routes, dbPath, privateRoutes, bun),
+    'src/app.mjs': jsApplication(backend, routes, dbPath, privateRoutes, bun, tasks, auth === 'session'),
     'src/server.mjs': template('node/server.mjs'),
     ['src/' + routes]: jsRoutes(backend, Boolean(dbPath), bun),
     'tests/http.test.mjs': template('node/http.test.mjs', {
@@ -215,6 +221,7 @@ function nodeFiles({ name, backend, database, structure, auth, orm, pm, runtime 
       source: '[Drizzle PostgreSQL guide](https://orm.drizzle.team/docs/get-started-postgresql)',
     });
   }
+  if (tasks) addTaskResource({ backend, database, bun, pm }, tasks, manifest, files);
   return files;
 }
 
@@ -363,4 +370,99 @@ export function apiFiles(plan) {
   return Object.fromEntries(Object.entries(files).map(([path, content]) => [
     posix.join(plan.apiDir, path), content,
   ]));
+}
+
+function taskPaths(structure, database) {
+  const feature = structure === 'feature';
+  const data = feature ? 'features/tasks' : 'data/tasks';
+  return {
+    routes: feature ? data + '/routes.mts' : 'routes/tasks.mts',
+    model: data + '/model.mts',
+    memory: data + '/memory.mts',
+    store: data + '/' + (database === 'none' ? 'memory' : database) + '.mts',
+  };
+}
+
+function relativeModule(from, to) {
+  const path = posix.relative(posix.dirname(from), to);
+  return path.startsWith('.') ? path : './' + path;
+}
+
+function addTaskResource({ backend, database, bun, pm }, paths, pkg, files) {
+  const taskTemplate = (file, values) => template('node/tasks/' + file, values);
+  pkg.dependencies.zod = '4.6.7';
+  if (backend === 'hono') pkg.dependencies['@hono/zod-validator'] = '0.9.1';
+  pkg.devDependencies = { ...pkg.devDependencies, typescript: '7.0.2', '@types/node': '24.19.4' };
+  if (backend === 'express') pkg.devDependencies['@types/express'] = '5.0.6';
+  if (database === 'postgres') pkg.devDependencies['@types/pg'] = '8.23.1';
+  const bunSqlite = bun && database === 'sqlite';
+  if (bunSqlite) pkg.devDependencies['@types/bun'] = '1.4.5';
+  pkg.scripts.typecheck = 'tsc --noEmit';
+  pkg.scripts.build = 'tsc --noEmit && ' + pkg.scripts.build;
+  files['tsconfig.json'] = JSON.stringify({ compilerOptions: {
+    target: 'ES2022', module: 'NodeNext', noEmit: true, strict: true, skipLibCheck: true,
+    allowImportingTsExtensions: true, types: bunSqlite ? ['node', 'bun'] : ['node'],
+  }, include: ['src/**/*.mts'] }, null, 2) + '\n';
+  files['src/' + paths.model] = taskTemplate('model.mts');
+  if (database !== 'sqlite') files['src/' + paths.memory] = taskTemplate('memory.mts');
+  files['src/' + paths.routes] = taskTemplate(backend + '.mts', { MODEL: relativeModule(paths.routes, paths.model) });
+  if (database === 'sqlite') {
+    files['src/' + paths.store] = taskTemplate('sqlite.mts', {
+      DRIVER: bun ? "import { Database } from 'bun:sqlite';" : "import { DatabaseSync as Database } from 'node:sqlite';",
+      OPEN_DATABASE: bun ? "new Database(env.SQLITE_PATH || 'app.sqlite', { create: true })" : "new Database(env.SQLITE_PATH || 'app.sqlite')",
+    });
+  } else if (database === 'postgres') {
+    files['src/' + paths.store] = taskTemplate('postgres.mts');
+    files['scripts/init-tasks.mjs'] = taskTemplate('init-postgres.mjs');
+    pkg.scripts['tasks:init'] = (bun ? 'bun' : 'node --env-file-if-exists=.env') + ' scripts/init-tasks.mjs';
+  }
+  files['package.json'] = JSON.stringify(pkg, null, 2) + '\n';
+  // Run SQL-backed HTTP tests against an isolated database. PostgreSQL can use an
+  // explicitly configured test instance; the default suite requires no service.
+  files['tests/tasks.test.mjs'] = taskTemplate('tasks.test.mjs', {
+    TEST_IMPORTS: database === 'postgres' ? "import { createMemoryTasks } from '../src/" + paths.memory + "';\n" : '',
+    TEST_OPTIONS: database === 'postgres'
+      ? ', ...(process.env.TEST_TASKS_DATABASE_URL ? { databaseEnv: { DATABASE_URL: process.env.TEST_TASKS_DATABASE_URL } } : { taskStore: createMemoryTasks() })'
+      : database === 'sqlite' ? ", databaseEnv: { SQLITE_PATH: ':memory:' }" : '',
+  });
+  const storage = database === 'postgres'
+    ? 'Set `DATABASE_URL` and run `' + pm + ' run tasks:init` once from the API directory. It creates the kit_tasks table. Set `TEST_TASKS_DATABASE_URL` to a separate, initialized database to exercise PostgreSQL in the HTTP tests.'
+    : database === 'sqlite' ? 'The first task request creates the kit_tasks table in `SQLITE_PATH` (default `app.sqlite`). The HTTP tests use a separate in-memory database.'
+      : 'Tasks live in memory for the lifetime of this server process.';
+  files['API.md'] = [
+    '# Task API', '', 'Start the API and send your first request.', '',
+    ...(database === 'postgres' ? [storage, ''] : []),
+    '~~~sh', "curl -i http://127.0.0.1:3001/api/tasks -H 'Content-Type: application/json' -d '{\"title\":\"Ship a release\"}'", '~~~', '',
+    '| Method | Path | Response |', '| --- | --- | --- |',
+    '| GET | /api/tasks | 200 · list tasks |', '| POST | /api/tasks | 201 · create a task |',
+    '| GET | /api/tasks/:id | 200 · read a task |', '| PUT | /api/tasks/:id | 200 · replace a task |',
+    '| DELETE | /api/tasks/:id | 204 · delete a task |', '',
+    'POST and PUT accept a trimmed title of 1–120 characters and an optional boolean done (default false). Invalid task bodies return 422. Unknown IDs return 404. The example routes are public.', '',
+    ...(database === 'postgres' ? [] : [storage, '']),
+    'Edit the contract in `src/' + paths.model + '` and the handlers in `src/' + paths.routes + '`. ' +
+      'From the API directory, run `' + pm + ' run typecheck` and `' + pm + ' run test`.', '',
+  ].join('\n');
+}
+
+export function addHonoClient(plan, files) {
+  if (plan.catalogVersion !== catalogVersion || plan.backend !== 'hono' || !plan.hasWeb || plan.language !== 'typescript') return;
+  const path = posix.join(plan.webDir, 'src/api/client.ts');
+  const routes = posix.join(plan.apiDir, 'src', taskPaths(plan.structure, plan.database).routes);
+  files[path] = template('node/tasks/client.ts', { ROUTES: relativeModule(path, routes) });
+  const manifest = posix.join(plan.webDir, 'package.json');
+  const pkg = JSON.parse(files[manifest]);
+  pkg.dependencies = { ...pkg.dependencies, hono: nodeFrameworks.hono.dependencies.hono };
+  files[manifest] = JSON.stringify(pkg, null, 2) + '\n';
+  const config = posix.join(plan.webDir, 'tsconfig.json');
+  const tsconfig = JSON.parse(files[config]);
+  tsconfig.compilerOptions.allowImportingTsExtensions = true;
+  files[config] = JSON.stringify(tsconfig, null, 2) + '\n';
+  files[posix.join(plan.apiDir, 'API.md')] += [
+    '', '## Call the API from the web app', '',
+    'The generated Hono client infers request and response types from the route handlers. From the web src directory, use the client with your API origin.', '',
+    '~~~ts', "import { createTasksClient } from './api/client';",
+    'const tasks = createTasksClient(import.meta.env.VITE_API_ORIGIN || location.origin);',
+    "const response = await tasks.$post({ json: { title: 'Ship the first release' } });",
+    'if (response.status === 201) console.log((await response.json()).id);', '~~~', '',
+  ].join('\n');
 }

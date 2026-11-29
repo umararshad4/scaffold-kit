@@ -56,3 +56,25 @@ test('regular workspaces omit remote assets and frontend-only projects omit the 
   assert.ok(Object.keys(files).every(path => path.startsWith('apps/web/')));
   assert.doesNotMatch(files['apps/web/vite.config.js'], /API_ORIGIN|proxy/);
 });
+
+test('modern component frameworks own the Yjs controls and remote lifecycle', async () => {
+  const { resolvePlan } = await import('../src/catalog.mjs');
+  for (const frontend of ['react', 'vue', 'svelte', 'preact', 'solid']) {
+    for (const language of ['javascript', 'typescript']) {
+      const plan = resolvePlan({ frontend, language, architecture: 'microfrontend', sync: 'yjs', structure: 'layered' });
+      const files = webFiles(plan);
+      const prefix = 'apps/web/src/';
+      const find = (dir, name) => Object.entries(files).find(([path]) => path.startsWith(prefix + dir + '/' + name + '.'))[1];
+      const home = find('pages', 'Home');
+      assert.ok(home.includes('<SharedList />') && home.includes('<RemotePanel />'));
+      assert.match(find('components', 'SharedList'), /openSharedList/);
+      assert.match(find('components', 'RemotePanel'), /mountRemote/);
+      assert.ok(!Object.values(files).some(file => file.includes('customElements.define')));
+      if (language === 'typescript') {
+        const config = JSON.parse(files['apps/web/tsconfig.json']);
+        assert.equal(config.compilerOptions.strict, true);
+        if (frontend === 'solid') assert.equal(config.compilerOptions.jsxImportSource, '@solidjs/web');
+      }
+    }
+  }
+});

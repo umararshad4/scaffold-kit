@@ -8,3 +8,5 @@ __pycache__/
 /*.tgz
 
 .wrangler/
+
+/dist/king4red-create-scaffold-kit-*.tgz

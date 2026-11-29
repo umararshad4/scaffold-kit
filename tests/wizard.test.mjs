@@ -90,3 +90,26 @@ test('headless callers get help or JSON and never enter the terminal UI', t => {
   assert.equal(JSON.parse(plan.stdout).stack.frontend, 'react');
   assert.ok(!existsSync(join(dir, 'preview')));
 });
+
+test('the editor explains unavailable options and retains compatible lint choices', () => {
+  const stack = resolvePlan({ mode: 'backend', backend: 'fastapi', lint: 'ruff' }).stack;
+  assert.equal(edit(stack, 'database', 'sqlite').lint, 'ruff');
+  assert.match(editChoices(stack, 'runtime', true).find(o => o.value === 'bun').disabled, /JavaScript API/);
+  assert.match(editChoices(stack, 'testing', true).find(o => o.value === 'vitest').disabled, /web app/);
+});
+
+test('the displayed POSIX command replays a resolved plan with a quoted destination', { skip: process.platform === 'win32' }, async t => {
+  const { recipeCommand } = await import('../src/recipe-command.mjs');
+  const cli = fileURLToPath(new URL('../cli.mjs', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'scaffold-replay-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const stack = resolvePlan({ name: 'widget', backend: 'hono', runtime: 'bun', pm: 'pnpm',
+    database: 'postgres', orm: 'drizzle', ui: 'shadcn-base', router: 'tanstack-router', ci: true }).stack;
+  const replay = recipeCommand(stack, { destination: "a folder's app", action: 'plan' });
+  assert.match(replay, /^scaffold-kit plan /);
+  const result = spawnSync('/bin/sh', ['-c', replay.replace(/^scaffold-kit /, '"$NODE" "$CLI" ') + ' --json'], {
+    cwd: dir, encoding: 'utf8', env: { ...process.env, NODE: process.execPath, CLI: cli },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).stack, stack);
+});

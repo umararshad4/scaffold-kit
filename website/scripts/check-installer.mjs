@@ -11,7 +11,7 @@ import cli from '../../package.json' with { type: 'json' };
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const installer = readFileSync(new URL('../public/install.cjs', import.meta.url));
 const fixture = mkdtempSync(join(tmpdir(), 'scaffold-kit bootstrap '));
-const asset = cli.name + '-' + cli.version + '.tgz';
+const asset = cli.name.replace(/^@/, '').replace('/', '-') + '-' + cli.version + '.tgz';
 const toolDir = join(fixture, 'tools');
 const prefix = join(fixture, 'isolated prefix');
 const env = { ...process.env, PATH: [toolDir, dirname(process.execPath), process.env.PATH].join(delimiter),

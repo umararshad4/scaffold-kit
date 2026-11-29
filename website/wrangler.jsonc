@@ -5,6 +5,17 @@
   "workers_dev": true,
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/plan"
+    ]
+  },
+  "main": ".worker/index.mjs",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "build": {
+    "command": "node scripts/build-worker.mjs"
   }
 }
