@@ -11,18 +11,19 @@ import { nativeManifest, nativeSnapshot } from './native-project.mjs';
 const run = promisify(execFile);
 const astroRevision = '9316455080e4abebd3ccf5d688cc3898e5a68e46';
 const nuxtRevision = 'd4367031fe43d93d4e2a339f73b519ec35e78b38';
+const reactRouterTemplate = 'https://github.com/remix-run/react-router-templates/tree/338a991a4c4d2474ea8d3699cfcd5a77a27c9424/default';
 
 // Each adapter is a fixed first-party invocation. Local recipe options have a different contract.
 const adapters = {
   next: {
-    title: 'Next.js · TypeScript App Router', generator: 'create-next-app@16.4.6',
+    category: 'frontend', title: 'Next.js · TypeScript App Router', generator: 'create-next-app@16.4.6',
     bin: 'create-next-app', entry: 'src/app/page.tsx', dev: 'dev',
     docs: 'https://nextjs.org/docs/app/api-reference/cli/create-next-app',
     flags: ['--ts', '--app', '--src-dir', '--eslint', '--no-tailwind', '--no-agents-md',
       '--no-agent-feedback', '--use-npm', '--yes', '--disable-git', '--skip-install'],
   },
   astro: {
-    title: 'Astro · minimal site', generator: 'create-astro@5.3.2',
+    category: 'frontend', title: 'Astro · minimal site', generator: 'create-astro@5.3.2',
     bin: 'create-astro', entry: 'src/pages/index.astro', dev: 'dev',
     docs: 'https://docs.astro.build/en/install-and-setup/',
     template: 'https://github.com/withastro/astro/tree/' + astroRevision,
@@ -30,14 +31,14 @@ const adapters = {
       '--no-ai', '--yes', '--skip-houston'],
   },
   nest: {
-    title: 'NestJS · TypeScript API', generator: '@nestjs/cli@12.0.15',
+    category: 'backend', title: 'NestJS · TypeScript API', generator: '@nestjs/cli@12.0.15',
     bin: 'nest', prefix: ['new'], entry: 'src/main.ts', dev: 'start:dev',
     docs: 'https://docs.nestjs.com/cli/usages',
     flags: ['--language', 'TypeScript', '--type', 'esm', '--strict', '--package-manager', 'npm',
       '--skip-install', '--skip-git', '--no-interactive', '--no-observe', '--skip-skills'],
   },
   nuxt: {
-    title: 'Nuxt · Vue application', generator: 'create-nuxt@4.1.0',
+    category: 'frontend', title: 'Nuxt · Vue application', generator: 'create-nuxt@4.1.0',
     bin: 'create-nuxt', entry: 'app/app.vue', dev: 'dev',
     docs: 'https://nuxt.com/docs/4.x/api/commands/init',
     template: 'https://github.com/nuxt/starter/tree/' + nuxtRevision,
@@ -45,23 +46,51 @@ const adapters = {
       '--no-gitInit', '--no-install', '--no-modules'],
   },
   'tanstack-start': {
-    title: 'TanStack Start · React SSR on Cloudflare Workers', generator: '@tanstack/cli@0.72.16',
+    category: 'frontend', title: 'TanStack Start · React SSR on Cloudflare Workers', generator: '@tanstack/cli@0.72.16',
     bin: 'tanstack', prefix: ['create'], entry: 'src/router.tsx', dev: 'dev',
     docs: 'https://tanstack.com/start/latest/docs/framework/react/overview',
     flags: ['--framework', 'React', '--build-tool', 'vite', '--package-manager', 'npm', '--deployment', 'cloudflare',
       '--no-install', '--no-git', '--no-toolchain', '--no-intent', '--no-examples', '--non-interactive'],
+  },
+  sveltekit: {
+    category: 'frontend', title: 'SvelteKit · minimal TypeScript app', generator: 'sv@1.4.0',
+    bin: 'sv', prefix: ['create'], entry: 'src/routes/+page.svelte', dev: 'dev',
+    docs: 'https://svelte.dev/docs/cli/sv-create',
+    flags: ['--template', 'minimal', '--types', 'ts', '--no-add-ons', '--no-install'],
+  },
+  'react-router': {
+    category: 'frontend', title: 'React Router · framework mode', generator: 'create-react-router@8.5.1',
+    bin: 'create-react-router', entry: 'app/root.tsx', dev: 'dev',
+    docs: 'https://reactrouter.com/start/framework/installation',
+    template: reactRouterTemplate,
+    flags: ['--template', reactRouterTemplate, '--package-manager', 'npm', '--no-install', '--no-git-init',
+      '--no-agent-skills', '--no-motion', '--yes'],
+  },
+  // create-solid always fetches the newest solidjs/templates commit; it has no revision option.
+  'solid-start': {
+    category: 'frontend', title: 'SolidStart · basic TypeScript app', generator: 'create-solid@0.12.0',
+    bin: 'create-solid', entry: 'src/app.tsx', dev: 'dev', rename: true,
+    docs: 'https://docs.solidjs.com/solid-start/getting-started',
+    flags: ['--template', 'basic', '--solidstart', '--v2', '--ts'],
+  },
+
+  elysia: {
+    category: 'backend', title: 'Elysia · Bun API', generator: 'create-elysia@0.1.0',
+    bin: 'create-elysia', entry: 'main.ts', dev: 'start',
+    docs: 'https://elysiajs.com/quick-start.html',
+    flags: ['--template', 'bun'],
   },
 };
 const usage = [
   'scaffold-kit native list [--json]',
   'scaffold-kit native plan <id> <new-directory> [--pm npm|pnpm|yarn|bun] [--ui <choice>] [--json]',
   'scaffold-kit native create <id> <new-directory> [--pm npm|pnpm|yarn|bun] [--ui <choice>] [--install] [--json]',
-  'Starters: next, astro, nest, nuxt, tanstack-start. Component choices apply to tanstack-start.',
+  'Starters: ' + Object.keys(adapters).join(', ') + '. Component choices apply to tanstack-start.',
 ].join('\n');
 
 function describe(id) {
-  const { title, generator, entry, docs, template } = adapters[id];
-  return { id, title, generator, entry, docs, ...(template ? { template } : {}) };
+  const { category, title, generator, entry, docs, template } = adapters[id];
+  return { id, category, title, generator, entry, docs, ...(template ? { template } : {}) };
 }
 
 export const nativeStarters = Object.keys(adapters).map(describe);
@@ -170,6 +199,8 @@ async function createNative(plan) {
     const entry = plan.entry;
     if (!files[entry] || !files['README.md'] || !files['package.json']) throw Error('Upstream starter was incomplete.');
     const manifest = JSON.parse(files['package.json']);
+    // Some generators name the package after their template. Use the chosen directory name.
+    if (adapters[plan.id].rename) manifest.name = basename(plan.destination);
     if (manifest.name !== basename(plan.destination) || !manifest.scripts?.[adapters[plan.id].dev]) {
       throw Error('Upstream starter did not produce the expected project name and development script.');
     }

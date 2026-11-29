@@ -29,6 +29,9 @@ function tree(files) {
   return list(root, 0);
 }
 
+// Add or remove one extra. include=true always adds, to test whether it is available.
+const toggled = (list, value, include = false) => include || !list.includes(value) ? [...new Set([...list, value])] : list.filter(v => v !== value);
+
 async function fetchPlan(stack, signal) {
   const response = await fetch('/api/plan?' + queryFor(stack), { signal });
   if (!response.ok) throw Error('The file preview could not load.');
@@ -100,10 +103,12 @@ class Composer extends HTMLElement {
       for (const label of this.querySelectorAll('[data-summary]')) label.textContent = summarize[label.dataset.summary];
       for (const button of buttons('data-example')) button.setAttribute('aria-pressed',String(queryFor(resolvePlan(examples[button.dataset.example]).stack).toString() === queryFor(stack).toString()));
       for (const button of buttons('data-value')) {
-        const key = button.closest('fieldset').dataset.field;
+        const set = button.closest('fieldset');
+        const key = set.dataset.field;
         const raw = button.dataset.value;
-        button.setAttribute('aria-pressed', String(String(stack[key]) === raw));
-        try { changeSetting(stack, key, key === 'ci' ? raw === 'true' : raw); button.removeAttribute('aria-disabled'); button.removeAttribute('title'); }
+        const multi = set.hasAttribute('data-multi');
+        button.setAttribute('aria-pressed', String(multi ? stack.extras.includes(raw) : String(stack[key]) === raw));
+        try { changeSetting(stack, key, multi ? toggled(stack.extras, raw, true) : key === 'ci' ? raw === 'true' : raw); button.removeAttribute('aria-disabled'); button.removeAttribute('title'); }
         catch (e) { button.setAttribute('aria-disabled', 'true'); button.title = e.message; }
       }
       status.textContent = 'Checking the recipe…';
@@ -142,10 +147,11 @@ class Composer extends HTMLElement {
         for (const section of this.querySelectorAll('[data-section]')) section.hidden = section.dataset.section !== part;
       } else if (example) select(resolvePlan(examples[example]).stack, 'Loaded ' + b.textContent + '.');
       else if (value !== undefined) {
-        const key = b.closest('fieldset').dataset.field;
+        const set = b.closest('fieldset');
+        const key = set.dataset.field;
         if (b.getAttribute('aria-disabled') === 'true') { notice.textContent = b.title; return; }
-        const next = changeSetting(stack,key,key==='ci'?value==='true':value);
-        const adjustments = Object.keys({...stack,...next}).filter(k => k!==key && stack[k]!==next[k]);
+        const next = changeSetting(stack,key,set.hasAttribute('data-multi')?toggled(stack.extras,value):key==='ci'?value==='true':value);
+        const adjustments = Object.keys({...stack,...next}).filter(k => k!==key && String(stack[k])!==String(next[k]));
         select(next, adjustments.length ? 'Also updated ' + adjustments.join(', ') + ' for compatibility.' : '');
       } else if (b.dataset.view) {
         view = b.dataset.view; for (const tab of buttons('data-view')) tab.setAttribute('aria-pressed', String(tab===b));

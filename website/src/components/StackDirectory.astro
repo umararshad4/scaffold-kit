@@ -12,11 +12,13 @@ function recipeLink(key, value) {
     render(resolvePlan(recipe));
     return '/?' + new URLSearchParams(recipe) + '#composer';
   }
-  if (!(key in choices) && key !== 'ci') return;
-  const options = [{}, ...Object.values(presets), { backend: 'hono', database: 'postgres' }, { backend: 'hono', database: 'sqlite' }, {backend: 'fastapi', database: 'sqlite'}];
+  const multi = key.startsWith('extras-');
+  if (!(key in choices) && key !== 'ci' && !multi) return;
+  const options = [{}, ...Object.values(presets), { backend: 'hono', database: 'postgres' }, { backend: 'hono', database: 'sqlite' }, {backend: 'fastapi', database: 'sqlite'},
+    { lint: 'biome' }, { lint: 'eslint', hooks: 'husky' }, { mode: 'frontend', testing: 'vitest' }, { mode: 'backend', backend: 'fastapi' }];
   for (const base of options) {
     try {
-      const input = { ...base, [key]: key === 'ci' ? value === 'true' : value };
+      const input = multi ? { ...base, extras: value } : { ...base, [key]: key === 'ci' ? value === 'true' : value };
       render(resolvePlan(input));
       return '/?' + new URLSearchParams(Object.entries(input).map(([k,v])=>[k,String(v)])) + '#composer';
     } catch { /* Try a starter with the required prerequisites. */ }
@@ -30,8 +32,9 @@ const syntax = (row: (typeof directory)[number]['rows'][number]) => {
   if (!row.flag || row.id === 'ci') return row.flag;
   return row.flag + ' ' + row.options.map(o => o.value).join(' | ');
 };
-const icons = { frontend: 'window', backend: 'server', toolchain: 'setting', native: 'open-book', data: 'database',
-  project: 'list-format', delivery: 'code-branch', maintenance: 'puzzle' } as const;
+const icons = { project: 'list-format', frontend: 'window', backend: 'server', auth: 'padlock', payments: 'star',
+  delivery: 'rocket', toolchain: 'setting', maintenance: 'puzzle' } as const;
+const kinds = { recipe: 'Generated & tested', starter: 'Official starter', workflow: 'Existing projects' } as const;
 ---
 <stack-directory class="not-content">
   <div class="filters" hidden>
@@ -55,12 +58,12 @@ const icons = { frontend: 'window', backend: 'server', toolchain: 'setting', nat
         <dl>
           {group.rows.map(row => (
             <div class="option-row" data-row={row.id} data-search={[row.label, row.id, row.flag, row.note, ...row.options.map(o => o.value + ' ' + o.label)].join(' ').toLowerCase()}>
-              <dt>{row.label}</dt>
+              <dt>{row.label}<small class={'kind ' + row.kind}>{kinds[row.kind as keyof typeof kinds]}</small></dt>
               <dd>
                 <ul aria-label={row.label}>{row.options.map(o => {
-                  const example = recipeLink(row.id, o.value);
-                  const evidence = example ? 'Generator checked' : group.id === 'native' ? 'Upstream adapter' : 'CLI workflow';
-                  return <li data-value={o.value}><a href={example ?? group.guide} title={evidence + ' · ' + o.label}>{o.label}</a></li>;
+                  const example = row.kind === 'starter' ? undefined : recipeLink(row.id, o.value);
+                  const href = example ?? (row.kind === 'starter' ? '/guides/native/#' + o.value : group.guide);
+                  return <li data-value={o.value}><a href={href} title={kinds[row.kind as keyof typeof kinds] + ' · ' + o.label + ('generator' in o ? ' · ' + o.generator : '')}>{o.label}</a></li>;
                 })}</ul>
                 {reference && <div class="rule">{row.flag && <code>{syntax(row)}</code>}<span>{row.note}</span></div>}
               </dd>
@@ -116,6 +119,9 @@ const icons = { frontend: 'window', backend: 'server', toolchain: 'setting', nat
   stack-directory { display: block; min-width: 0; }
   li a {color:var(--sl-color-accent-high);text-decoration:underline;text-decoration-color:var(--line-control);text-underline-offset:.2em} li a:hover{text-decoration-color:currentColor}
   [hidden] { display: none !important; }
+  .kind {display:block;width:max-content;margin-top:.2rem;font-size:.68rem;font-weight:600;letter-spacing:.02em;text-transform:uppercase;padding:.05rem .35rem;border-radius:.25rem;border:1px solid var(--line-control);color:var(--sl-color-gray-3)}
+  .kind.recipe {color:var(--sl-color-accent-high);border-color:var(--link)}
+  .kind.starter {border-style:dashed}
   .category-buttons { display: none; }
   @media (min-width: 64rem) {
     .filters .choose { display: none; }

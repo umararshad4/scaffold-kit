@@ -86,7 +86,7 @@ def check(directory):
         ui.send(b"/no-matching-starter", "No matches")
         ui.send(b"\x1b", "Build a custom stack")
         ui.send(b"Browse the catalog" + ENTER, "Browse by category")
-        ui.send(b"/shadcn" + ENTER, "Vite frontends  (--frontend)")
+        ui.send(b"/shadcn" + ENTER, "Vite apps  (--frontend)")
         ui.send(LEFT, "Browse by category")
         ui.send(LEFT, "Start a project")
         ui.send(b"/Build a custom stack" + ENTER, "Name your project")

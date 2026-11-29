@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { catalogVersion } from './catalog.mjs';
+import { atLeast, workbenchRevision } from './catalog.mjs';
 
 const templates = new Map();
 function template(filename) {
@@ -63,7 +63,7 @@ Autogeneration ignores tables outside the application's model metadata. Write in
 }
 
 export function addMigrations(plan, files) {
-  if (plan.catalogVersion !== catalogVersion || plan.orm === 'none') return;
+  if (!atLeast(plan.catalogVersion, workbenchRevision) || plan.orm === 'none') return;
   const schemaDir = plan.structure === 'layered' ? 'data' : 'infrastructure';
   const instructions = plan.orm === 'drizzle' ? drizzleFiles(plan, files, schemaDir) : alembicFiles(plan, files, schemaDir);
   const guide = posix.join(plan.apiDir, 'ORM.md');

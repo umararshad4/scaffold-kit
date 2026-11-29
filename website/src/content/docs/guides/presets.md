@@ -30,6 +30,22 @@ scaffold-kit create console --preset web --router tanstack-router --ui shadcn-ba
 
 Start the Vite app and follow **Routing guide** to `/guide/routing`. Refresh the page, then return to the home route and try the example dialog with the keyboard. Open the generated `UI.md` in the web app for the selected theme, source paths and second-component instructions. `--ui shadcn-radix` chooses the Radix-backed shadcn components. For direct primitives, select `base-ui` or `radix`.
 
+## Server state with TanStack Query
+
+```sh
+scaffold-kit create dashboard --frontend react --backend hono --query tanstack-query --pm pnpm
+```
+
+The web app registers one QueryClient from `src/queries.js` and shows a **Server state** panel that queries `/api/health` through it. A frontend-only project queries `public/welcome.json` instead. Vue, Svelte and Preact use their TanStack adapters. Solid is not offered until TanStack Query supports Solid 2.
+
+## Payments with Stripe or Polar
+
+```sh
+scaffold-kit create shop --frontend react --backend fastify --payments stripe
+```
+
+The API gets `POST /api/payments/checkout`, which returns a hosted checkout URL, and `POST /api/payments/webhook`, which verifies the provider signature on the raw body and records each paid checkout once. Choose `--payments polar` for Polar, which defaults to its sandbox. Follow the API's `PAYMENTS.md` to test locally with test or sandbox keys. The generated test signs webhook payloads locally, so `npm test` runs offline.
+
 ## Hono on Bun
 
 ```sh

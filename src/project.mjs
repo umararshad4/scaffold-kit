@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { addHonoClient, apiFiles } from './api.mjs';
 import { webFiles } from './web.mjs';
-import { operationsFiles } from './operations.mjs';
-import { managers, nodeRange } from './catalog.mjs';
+import { addDeployTooling, operationsFiles } from './operations.mjs';
+import { atLeast, managers, nodeRange } from './catalog.mjs';
+import { formatPython } from './python-format.mjs';
 import { newProjectReleaseFiles } from './releases.mjs';
 import { addPythonContract } from './contracts.mjs';
 import { addMigrations } from './migrations.mjs';
 import { addUserAuth } from './user-auth.mjs';
+import { addPayments } from './payments.mjs';
 import { addTooling } from './tooling.mjs';
+import { addExtras } from './extras.mjs';
 import { guide } from './guide.mjs';
 
 const json = value => JSON.stringify(value, null, 2) + '\n';
@@ -39,7 +42,7 @@ function workspace(plan) {
   return files;
 }
 
-export function render(plan) {
+export function render(plan, { rawPython = false } = {}) {
   const files = {};
   for (const recipe of [webFiles(plan), apiFiles(plan), operationsFiles(plan), plan.architecture === 'single' ? {} : workspace(plan)]) {
     for (const [file, body] of Object.entries(recipe)) {
@@ -52,8 +55,11 @@ export function render(plan) {
   addPythonContract(plan, files);
   addHonoClient(plan, files);
   addUserAuth(plan, files);
+  addPayments(plan, files);
   addTooling(plan, files);
+  addExtras(plan, files);
   addMigrations(plan, files);
+  addDeployTooling(plan, files);
   if (plan.hasJs) {
     const root = JSON.parse(files['package.json']);
     root.packageManager = plan.pm + '@' + managers[plan.pm].version;
@@ -74,8 +80,15 @@ export function render(plan) {
   files['.gitignore'] = [
     'node_modules/', 'dist/', '.vite/', '.yarn/install-state.gz', '.yarn/unplugged/', '.pnpm-store/',
     '.venv/', '__pycache__/', '*.pyc', '.env', '.env.*', '!.env.example', '*.sqlite', '*.sqlite-*',
-    '*.db', '*.db-*', '.DS_Store', '',
+    '*.db', '*.db-*', '.DS_Store', ...(plan.deploy === 'cloudflare' ? ['.wrangler/'] : []), ...(plan.deploy === 'vercel' ? ['.vercel/'] : []),
+    ...(plan.extras?.includes('coverage') ? ['coverage/'] : []), ...(plan.extras?.includes('turborepo') ? ['.turbo/'] : []), '',
   ].join('\n');
+  // Catalog 2026-11-30.1 output has no trailing whitespace and its Python matches ruff format,
+  // so editor, Ruff and pre-commit hygiene hooks leave a new project unchanged.
+  if (atLeast(plan.catalogVersion, '2026-11-30.1')) {
+    for (const [file, body] of Object.entries(files)) files[file] = body.replace(/[ \t]+$/gm, '');
+    if (!rawPython) formatPython(files, plan.name);
+  }
   files['stackkit.json'] = json(plan.stack);
   files['README.md'] = guide(plan);
   if (plan.release && plan.release !== 'none') Object.assign(files, newProjectReleaseFiles(files, plan.release));

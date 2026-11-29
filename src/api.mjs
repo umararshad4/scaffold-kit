@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { catalogVersion, managers } from './catalog.mjs';
+import { atLeast, workbenchRevision, managers } from './catalog.mjs';
 
 const layouts = {
   feature: { health: 'features/health/routes', private: 'features/private/routes', data: 'infrastructure' },
@@ -185,7 +185,7 @@ function nodeFiles({ name, backend, database, structure, auth, orm, pm, runtime,
     sqlite: ", databaseEnv: { SQLITE_PATH: ':memory:' }",
     postgres: ", databaseEnv: { DATABASE_URL: process.env.TEST_DATABASE_URL }",
   };
-  const tasks = revision === catalogVersion ? taskPaths(structure, database) : null;
+  const tasks = atLeast(revision, workbenchRevision) ? taskPaths(structure, database) : null;
   const files = {
     'package.json': JSON.stringify(manifest, null, 2) + '\n',
     'src/app.mjs': jsApplication(backend, routes, dbPath, privateRoutes, bun, tasks, auth === 'session'),
@@ -445,7 +445,7 @@ function addTaskResource({ backend, database, bun, pm }, paths, pkg, files) {
 }
 
 export function addHonoClient(plan, files) {
-  if (plan.catalogVersion !== catalogVersion || plan.backend !== 'hono' || !plan.hasWeb || plan.language !== 'typescript') return;
+  if (!atLeast(plan.catalogVersion, workbenchRevision) || plan.backend !== 'hono' || !plan.hasWeb || plan.language !== 'typescript') return;
   const path = posix.join(plan.webDir, 'src/api/client.ts');
   const routes = posix.join(plan.apiDir, 'src', taskPaths(plan.structure, plan.database).routes);
   files[path] = template('node/tasks/client.ts', { ROUTES: relativeModule(path, routes) });

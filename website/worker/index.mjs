@@ -11,7 +11,7 @@ export function previewRecipe(request) {
   let plan;
   try {
     for (const [key, value] of url.searchParams) {
-      if (Object.hasOwn(recipe, key) || !(Object.hasOwn(choices, key) || key === 'ci' || key === 'name' || key === 'catalogVersion'))
+      if (Object.hasOwn(recipe, key) || !(Object.hasOwn(choices, key) || ['ci', 'extras', 'name', 'catalogVersion'].includes(key)))
         throw Error('Unknown or repeated recipe setting.');
       recipe[key] = key === 'ci' && ['true', 'false'].includes(value) ? value === 'true' : value;
     }

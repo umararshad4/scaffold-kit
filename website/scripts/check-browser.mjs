@@ -57,6 +57,32 @@ try {
   await page.getByRole('button',{name:'Apply',exact:true}).click();
   assert.equal(new URL(page.url()).searchParams.get('name'),'my-workspace');
   assert.match(await page.locator('[data-command]').textContent(), /my-workspace/);
+  // Composer tabs mirror the catalog categories: each tab holds only that category's recipe settings.
+  for (const group of directory.filter(g => !['maintenance'].includes(g.id))) {
+    const expected = group.rows.filter(r => r.kind === 'recipe' && r.id !== 'presets' && r.id !== 'python').map(r => r.multi ? 'extras' : r.id);
+    await page.locator('[data-part=' + group.id + ']').click();
+    const shown = await page.locator('[data-section=' + group.id + '] fieldset').evaluateAll(sets => sets.map(f => f.dataset.field));
+    assert.deepEqual(shown, expected, group.id + ' tab');
+  }
+  await page.locator('[data-part=frontend]').click();
+  assert.ok(await page.locator('[data-section=frontend] .starters a', { hasText: 'TanStack Start' }).isVisible());
+  await page.locator('[data-field=query] button[data-value=tanstack-query]').click();
+  await page.locator('[data-status]').filter({hasText:'generated files'}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('query'), 'tanstack-query');
+  // Extras are multi-select: two can be on at once, and a second click turns one off.
+  await page.locator('[data-part=toolchain]').click();
+  await page.locator('[data-field=lint] button[data-value=eslint]').click();
+  await page.locator('[data-status]').filter({hasText:'generated files'}).waitFor();
+  for (const extra of ['editorconfig', 'vscode']) {
+    await page.locator('[data-field=extras] button[data-value=' + extra + ']').click();
+    await page.locator('[data-status]').filter({hasText:'generated files'}).waitFor();
+  }
+  assert.equal(new URL(page.url()).searchParams.get('extras'), 'editorconfig,vscode');
+  assert.equal(await page.locator('[data-field=extras] button[data-value=commitlint]').getAttribute('aria-disabled'), 'true');
+  await page.locator('[data-field=extras] button[data-value=editorconfig]').click();
+  await page.locator('[data-status]').filter({hasText:'generated files'}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('extras'), 'vscode');
+  await page.locator('[data-part=backend]').click();
   await page.locator('[data-field=backend] button[data-value=express]').click();
   const unavailable=page.locator('[data-field=runtime] [data-value=bun]');
   assert.equal(await unavailable.getAttribute('aria-disabled'),'true');
@@ -80,10 +106,12 @@ try {
   await page.getByRole('button', { name: 'Clear filters' }).click();
   assert.equal(await groups.count(), directory.length);
   assert.ok(await search.evaluate(el => el === document.activeElement));
-  await page.getByRole('button', { name: 'Official starters', exact: true }).click();
+  await page.getByRole('button', { name: 'Frontend', exact: true }).click();
   assert.equal(await groups.count(), 1);
-  await groups.getByRole('link', { name: 'Guide for Official starters' }).click();
+  assert.equal(await groups.locator('.kind.starter').count(), 1);
+  await groups.locator('a', { hasText: 'SvelteKit' }).click();
   assert.equal(new URL(page.url()).pathname, '/guides/native/');
+  assert.equal(new URL(page.url()).hash, '#sveltekit');
   await page.goto(new URL('/reference/catalog/', url).href);
   const visibleRows = page.locator('stack-directory [data-row]:visible');
   assert.equal(await visibleRows.count(), directory.flatMap(g => g.rows).length);
@@ -102,9 +130,9 @@ try {
   await page.goto(url);
   if (images) await page.screenshot({ path: join(images, 'install-mobile.png') });
   await page.goto(new URL('/reference/catalog/',url).href);
-  await page.getByRole('combobox', { name: 'Show category' }).selectOption('data');
+  await page.getByRole('combobox', { name: 'Show category' }).selectOption('backend');
   assert.equal(await groups.count(), 1);
-  assert.equal(await groups.getAttribute('data-group'), 'data');
+  assert.equal(await groups.getAttribute('data-group'), 'backend');
   await page.locator('[popovertarget="starlight__sidebar"]').first().click();
   await page.locator('#starlight__sidebar').getByRole('link', { name: 'Terminal builder' }).click();
   assert.equal(new URL(page.url()).pathname, '/guides/builder/');

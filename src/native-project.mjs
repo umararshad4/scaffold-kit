@@ -6,6 +6,9 @@ import { managers } from './catalog.mjs';
 export const nativeManifest = 'scaffold-native.json';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
+// Every starter id the native adapters can record. Keep in step with src/native.mjs.
+export const nativeIds = ['next', 'nuxt', 'astro', 'nest', 'tanstack-start', 'sveltekit', 'react-router', 'solid-start', 'elysia'];
+
 export function nativeSnapshot(plan, files) {
   if (Object.hasOwn(files, nativeManifest)) throw Error('The upstream generator already owns ' + nativeManifest);
   return JSON.stringify({
@@ -23,7 +26,7 @@ export function readNativeProject(dir) {
   const project = JSON.parse(readFileSync(path, 'utf8'));
   if (project.version !== 1 || !Object.hasOwn(managers, project.pm) || !/^\d+\.\d+\.\d+$/.test(project.packageManagerVersion)
     || !project.files || typeof project.files !== 'object' || Array.isArray(project.files)
-    || !['next','nuxt','astro','nest','tanstack-start'].includes(project.framework)) throw Error('Invalid ' + nativeManifest);
+    || !nativeIds.includes(project.framework)) throw Error('Invalid ' + nativeManifest);
   return { ...project, hasJs: true, python: false };
 }
 

@@ -47,7 +47,7 @@ test('the packed public CLI installs offline and generates projects outside its 
   assert.equal(sdk.status, 0, sdk.stderr);
   assert.ok(Number(sdk.stdout) > 5);
   const exec = args => JSON.parse(npm(['run', '--silent', 'kit', '--', ...args, '--json']));
-  assert.deepEqual(exec(['native', 'list']).map(row => row.id).sort(), ['astro', 'nest', 'next', 'nuxt', 'tanstack-start']);
+  assert.deepEqual(exec(['native', 'list']).map(row => row.id).sort(), ['astro', 'elysia', 'nest', 'next', 'nuxt', 'react-router', 'solid-start', 'sveltekit', 'tanstack-start']);
   const options = ['example', '--preset', 'python-web', '--architecture', 'microfrontend', '--sync', 'yjs'];
   const plan = exec(['plan', ...options]);
   assert.equal(existsSync(join(cwd, 'example')), false);

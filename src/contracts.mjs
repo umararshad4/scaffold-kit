@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
-import { catalogVersion } from './catalog.mjs';
+import { atLeast, workbenchRevision } from './catalog.mjs';
 
 const templates = new Map();
 function template(file) {
@@ -69,7 +69,9 @@ class TaskRecord(Base):
     files[api('migrations/versions/0002_tasks.py')] = template('0002_tasks.py.tpl');
     return template('sqlalchemy.py.tpl').replace('{{SCHEMA}}', schema.replaceAll('/', '.'));
   }
-  if (p.database === 'none') return template('memory.py.tpl');
+  // Catalog 2026-11-30.1 annotates the store so mypy accepts the generated API.
+  if (p.database === 'none') return atLeast(p.catalogVersion, '2026-11-30.1')
+    ? template('memory.py.tpl').replace('rows = {}', 'rows: dict[str, dict[str, object]] = {}') : template('memory.py.tpl');
   return template(p.database + '.py.tpl') + template('queries.py.tpl').replaceAll('{{P}}', p.database === 'sqlite' ? '?' : '%s');
 }
 
@@ -113,7 +115,7 @@ Import \`listTasks\`, \`createTask\`, \`updateTask\`, or \`deleteTask\` from the
 }
 
 export function addPythonContract(p, files) {
-  if (p.catalogVersion !== catalogVersion || !p.python) return;
+  if (!atLeast(p.catalogVersion, workbenchRevision) || !p.python) return;
   const api = file => posix.join(p.apiDir, file);
   const typed = p.hasWeb && p.language === 'typescript';
   files[api('app/tasks.py')] = template('tasks.py');

@@ -59,7 +59,7 @@ test('invalid recipes fail before any writes and name an actionable constraint',
   const bad = [
     [['--mode', 'frontend', '--db', 'postgres'], /need an API/],
     [['--mode', 'backend', '--backend', 'fastapi', '--pm', 'bun'], /uses uv/],
-    [['--mode', 'backend', '--deploy', 'render', '--db', 'sqlite'], /persistent disk/],
+    [['--mode', 'backend', '--deploy', 'render', '--db', 'sqlite'], /stateless containers/],
     [['--architecture', 'microfrontend', '--deploy', 'docker'], /deploy separately/],
     [['--orm', 'drizzle', '--db', 'sqlite'], /postgres/],
     [['--orm', 'sqlalchemy', '--db', 'postgres', '--backend', 'express'], /FastAPI/],

@@ -8,12 +8,15 @@ export const examples = {
   hono: { name: 'atlas', frontend: 'react', backend: 'hono', runtime: 'bun', pm: 'bun', database: 'postgres', orm: 'drizzle' },
   web: { name: 'atlas', mode: 'frontend', frontend: 'svelte', sync: 'yjs' },
 };
-const keys = [...Object.keys(choices), 'ci'];
+const keys = [...Object.keys(choices), 'ci', 'extras'];
 export { changeSetting } from '../../../src/recipe-command.mjs';
 
 export function queryFor(stack) {
   const query = new URLSearchParams({ name: stack.name, catalogVersion: stack.catalogVersion });
-  for (const key of keys) if (stack[key] !== undefined) query.set(key, String(stack[key]));
+  for (const key of keys) {
+    if (Array.isArray(stack[key])) { if (stack[key].length) query.set(key, stack[key].join(',')); }
+    else if (stack[key] !== undefined) query.set(key, String(stack[key]));
+  }
   return query;
 }
 

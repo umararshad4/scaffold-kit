@@ -39,6 +39,14 @@ scaffold-kit add drizzle . --apply
 | `ci`, `docker` | Adds the generated GitHub Actions checks or Docker Compose files for this stack. |
 | `shadcn`, `shadcn-base`, `shadcn-radix` | Adds local UI component source, TypeScript and Tailwind to React. The short form keeps existing Base UI primitives or uses Radix. The preview includes JSX files being replaced with TSX, and highlights any edited files that need manual reconciliation. |
 | `biome`, `ruff`, `vitest` | Adds compatible lint, format or frontend test tooling. |
+| `tanstack-query` | Adds a shared QueryClient, registers it with React, Preact or Vue (Svelte passes it to each query), and a Server state panel. Requires catalog 2026-11-30.1. |
+| `stripe`, `polar` | Adds hosted checkout, a signature-verified webhook route, `.env.example` keys, `PAYMENTS.md` and an offline test to a Fastify, Express or Hono API. Requires catalog 2026-11-30.1. |
+| `vercel`, `cloudflare`, `netlify` | Adds static hosting configuration to a frontend-only project. Cloudflare also adds `wrangler` and `deploy` scripts. |
+| `fly`, `railway`, `render` | Adds the API Dockerfile and host configuration to a standalone API. SQLite APIs need Docker Compose instead. |
+
+Any extra, `hooks`, `license` or `updates` option is also available, for example `scaffold-kit add husky .` or `scaffold-kit add codeql .`. To add your own files, see [custom packs](/guides/quality/#custom-packs).
+
+Additions introduced by a newer catalog revision ask you to run `scaffold-kit upgrade . --apply` first, so the upgrade and the addition stay in separate, reviewable steps.
 
 After changing a manifest, run the install commands in the generated README to refresh the affected lockfiles. Use the manager’s regular install command here (`uv sync` for Python). Then build, run the tests, and commit the source and lockfiles together.
 

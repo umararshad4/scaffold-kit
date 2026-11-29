@@ -36,6 +36,18 @@ Compose uses a common origin for web and API. SQLite uses a named volume. Postgr
 
 Choose `--deploy netlify` for a frontend-only project. Import the generated repository in Netlify with the base directory at the project root. The emitted `netlify.toml` sets the build command, output directory, and routing rules.
 
+## Static frontend on Vercel
+
+Choose `--deploy vercel` for a frontend-only project. Import the repository in Vercel with the root directory at the project root. `vercel.json` runs the locked install, the build and serves the Vite output with an index.html fallback for client routes.
+
+## Static frontend on Cloudflare Workers
+
+Choose `--deploy cloudflare` for a frontend-only project. `wrangler.jsonc` serves the build with Workers Static Assets and single-page-application fallback. Run `npm run preview:worker` to preview locally, then `npx wrangler login` once and `npm run deploy`. Scaffold Kit checks this configuration with `wrangler deploy --dry-run` on generated projects.
+
+## Standalone API on Fly.io or Railway
+
+Choose `--deploy fly` or `--deploy railway` with a backend-only recipe. Both build `Dockerfile.api` and check `/api/ready`. For Fly.io, run `fly launch --copy-config --no-deploy`, set secrets with `fly secrets set`, then `fly deploy`. For Railway, create a project from the repository; it reads `railway.json`. The generated `OPERATIONS.md` lists every secret the API reads, including database, auth and payment keys. Use PostgreSQL: these hosts run stateless containers, so SQLite needs Docker Compose with a volume.
+
 ## Standalone API on Render
 
 Choose `--deploy render` with a backend-only recipe. Import `render.yaml` as a Blueprint and review the service plan. Render builds `Dockerfile.api` and probes `/api/ready`. Supply `DATABASE_URL` for a PostgreSQL API and `APP_API_TOKEN` for bearer auth. This recipe has no persistent SQLite disk.

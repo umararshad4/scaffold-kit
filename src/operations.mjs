@@ -207,10 +207,85 @@ ${Object.entries(environments).map(([name, value]) => `  ${name} = "${value}"`).
 `;
 }
 
-function render(plan) {
+const wranglerVersion = '4.162.0';
+const paymentSecrets = { stripe: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_ID'],
+  polar: ['POLAR_ACCESS_TOKEN', 'POLAR_WEBHOOK_SECRET', 'POLAR_PRODUCT_ID'] };
+
+// Server-side configuration a hosted API must receive from the provider's secret store.
+export function serverSecrets(plan) {
   const secrets = [];
   if (plan.database === 'postgres') secrets.push('DATABASE_URL');
   if (plan.auth === 'bearer') secrets.push('APP_API_TOKEN');
+  if (plan.auth === 'session') secrets.push('BETTER_AUTH_SECRET', 'BETTER_AUTH_URL');
+  secrets.push(...(paymentSecrets[plan.payments] ?? []));
+  if (paymentSecrets[plan.payments]) secrets.push('PUBLIC_APP_URL');
+  return secrets;
+}
+
+const staticOutput = plan => (plan.webDir ? plan.webDir + '/' : '') + 'dist';
+
+function vercel(plan) {
+  return JSON.stringify({
+    $schema: 'https://openapi.vercel.sh/vercel.json',
+    framework: 'vite',
+    installCommand: lockedInstall(plan),
+    buildCommand: plan.pm + ' run build',
+    outputDirectory: staticOutput(plan),
+    rewrites: [{ source: '/(.*)', destination: '/index.html' }],
+  }, null, 2) + '\n';
+}
+
+function wrangler(plan) {
+  return `{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "${plan.name}",
+  "compatibility_date": "2026-11-01",
+  // Workers Static Assets serves the Vite build. Unknown paths return index.html for client routing.
+  "assets": {
+    "directory": "./${staticOutput(plan)}",
+    "not_found_handling": "single-page-application"
+  }
+}
+`;
+}
+
+function fly(plan) {
+  return `# Review the app name and region, then run: fly launch --copy-config --no-deploy
+app = "${plan.name}"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.api"
+
+[env]
+  PORT = "3001"
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[http_service.checks]]
+  grace_period = "10s"
+  interval = "30s"
+  method = "GET"
+  timeout = "5s"
+  path = "/api/ready"
+`;
+}
+
+function railway() {
+  return JSON.stringify({
+    $schema: 'https://railway.com/railway.schema.json',
+    build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile.api' },
+    deploy: { healthcheckPath: '/api/ready', healthcheckTimeout: 60, restartPolicyType: 'ON_FAILURE' },
+  }, null, 2) + '\n';
+}
+
+function render(plan) {
+  const secrets = serverSecrets(plan);
   const env = secrets.length ? '\n    envVars:\n' + secrets.map(name => `      - key: ${name}\n        sync: false`).join('\n') : '';
   return `services:
   - type: web
@@ -251,6 +326,13 @@ function workflow(plan) {
           python-version: '3.13'
           enable-cache: false
       - run: uv sync --locked${plan.apiDir ? `\n        working-directory: ${plan.apiDir}` : ''}`);
+  }
+  // Catalog 2026-11-30.1 also runs the selected linters and type checkers.
+  if (plan.hooks !== undefined) {
+    if (['biome', 'eslint', 'oxlint'].includes(plan.lint)) steps.push(`      - run: ${plan.pm} run lint`);
+    const python = plan.apiDir ? `\n        working-directory: ${plan.apiDir}` : '';
+    if (plan.lint === 'ruff') steps.push(`      - run: uv run --locked ruff check .${python}`);
+    if (plan.extras.includes('mypy')) steps.push(`      - run: uv run --locked mypy${python}`);
   }
   if (hasJavaScript(plan)) {
     steps.push(`      - run: ${plan.pm} run build`);
@@ -320,14 +402,36 @@ function operationsGuide(plan) {
     if (plan.database === 'postgres') parts.push('Supply the connection string for your PostgreSQL database when Render prompts for \`DATABASE_URL\`. The API must have network access to that database.');
     if (plan.auth === 'bearer') parts.push('Supply a private, high-entropy \`APP_API_TOKEN\` when Render prompts for it. Rotate it through the service environment.');
   }
+  if (plan.deploy === 'vercel') {
+    parts.push('## Vercel', 'Import the repository in Vercel and keep the root directory at the project root. `vercel.json` sets the locked install, the build command, the `' + staticOutput(plan) + '` output and the fallback to index.html for client routes. Preview deployments run on every pull request.' + (plan.pm === 'yarn' ? ' Set `ENABLE_EXPERIMENTAL_COREPACK=1` in the project environment so Vercel uses the pinned Yarn release.' : '') + ' Any `VITE_` variable is embedded in the public bundle. [Vercel project configuration](https://vercel.com/docs/project-configuration)');
+  }
+  if (plan.deploy === 'cloudflare') {
+    parts.push('## Cloudflare Workers', 'Workers Static Assets serves the build output described in `wrangler.jsonc`. Unknown paths return index.html for client routes. Preview the production build locally with `' + plan.pm + ' run preview:worker`. Log in once with `npx wrangler login`, then run `' + plan.pm + ' run deploy`. The first deploy creates the Worker on your account and prints its workers.dev URL. Change `compatibility_date` deliberately. [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)');
+  }
+  if (plan.deploy === 'fly' || plan.deploy === 'railway') {
+    const secrets = serverSecrets(plan);
+    if (plan.deploy === 'fly') parts.push('## Fly.io', 'Install flyctl and run `fly launch --copy-config --no-deploy` to create the app from `fly.toml`. Fly builds `Dockerfile.api`, routes HTTPS to port 3001, checks `/api/ready` and stops idle machines.' + (secrets.length ? ' Store server configuration with `fly secrets set ' + secrets.map(name => name + '=…').join(' ') + '`.' : '') + ' Then run `fly deploy`. [Fly.io configuration reference](https://fly.io/docs/reference/configuration/)');
+    else parts.push('## Railway', 'Create a Railway project from this repository. Railway reads `railway.json`, builds `Dockerfile.api`, supplies `PORT` and waits for `/api/ready` before switching traffic.' +
+      (secrets.length ? ' Add ' + secrets.map(name => '`' + name + '`').join(', ') + ' as service variables.' : '') +
+      (plan.database === 'postgres' ? ' Reference a Railway PostgreSQL service for `DATABASE_URL`.' : '') + ' [Railway config as code](https://docs.railway.com/reference/config-as-code)');
+  }
   if (plan.ci) parts.push('## Continuous integration', 'GitHub Actions runs \`.github/workflows/ci.yml\` on pushes and pull requests after you push the generated project and its lockfiles. The workflow uses a read-only repository token.' + (plan.database === 'postgres' ? ' Tests use a disposable PostgreSQL service through \`TEST_DATABASE_URL\`.' : ''));
   return parts.join('\n\n') + '\n';
+}
+
+// Cloudflare deploys run wrangler from the project, so it belongs in the root manifest.
+export function addDeployTooling(plan, files) {
+  if (plan.deploy !== 'cloudflare') return;
+  const pkg = JSON.parse(files['package.json']);
+  pkg.devDependencies = { ...pkg.devDependencies, wrangler: wranglerVersion };
+  pkg.scripts = { ...pkg.scripts, 'preview:worker': plan.pm + ' run build && wrangler dev', deploy: plan.pm + ' run build && wrangler deploy' };
+  files['package.json'] = JSON.stringify(pkg, null, 2) + '\n';
 }
 
 export function operationsFiles(plan) {
   if (plan.deploy === 'none' && !plan.ci) return {};
   const files = { 'OPERATIONS.md': operationsGuide(plan) };
-  if (plan.deploy === 'docker' || plan.deploy === 'render') {
+  if (['docker', 'render', 'fly', 'railway'].includes(plan.deploy)) {
     files['.dockerignore'] = dockerignore;
     if (plan.backend !== 'none') files['Dockerfile.api'] = apiDockerfile(plan);
   }
@@ -340,6 +444,10 @@ export function operationsFiles(plan) {
   }
   if (plan.deploy === 'netlify') files['netlify.toml'] = netlify(plan);
   if (plan.deploy === 'render') files['render.yaml'] = render(plan);
+  if (plan.deploy === 'vercel') files['vercel.json'] = vercel(plan);
+  if (plan.deploy === 'cloudflare') files['wrangler.jsonc'] = wrangler(plan);
+  if (plan.deploy === 'fly') files['fly.toml'] = fly(plan);
+  if (plan.deploy === 'railway') files['railway.json'] = railway();
   if (plan.ci) files['.github/workflows/ci.yml'] = workflow(plan);
   return files;
 }

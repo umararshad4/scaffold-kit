@@ -85,7 +85,7 @@ scaffold-kit native plan <id> <new-dir> [--pm <manager>] [--json]
 scaffold-kit native create <id> <new-dir> [--pm <manager>] [--json]
 ```
 
-The supported IDs are `next`, `nuxt`, `astro`, `nest`, and `tanstack-start`. The Start adapter accepts `--ui`. Use `--pm npm|pnpm|yarn|bun` on either plan or create. Add `--install` on create to install with that manager and write its lockfile. `native create` runs a pinned upstream generator. Use its project README and the start command printed on completion. See [Native starters](/guides/native/).
+Frontend IDs are `next`, `nuxt`, `astro`, `tanstack-start`, `sveltekit`, `react-router` and `solid-start`. Backend IDs are `nest` and `elysia`. The Start adapter accepts `--ui`. Use `--pm npm|pnpm|yarn|bun` on either plan or create. Add `--install` on create to install with that manager and write its lockfile. `native create` runs a pinned upstream generator. Use its project README and the start command printed on completion. See [Native starters](/guides/native/).
 
 ## Automate with JSON
 

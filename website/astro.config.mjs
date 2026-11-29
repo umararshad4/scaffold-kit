@@ -26,6 +26,7 @@ export default defineConfig({
         ] },
         { label: 'Work with a recipe', items: [
           { slug: 'guides/presets', label: 'Choose your stack' },
+          { slug: 'guides/quality', label: 'Quality and packs' },
           { slug: 'guides/maintenance', label: 'Maintain a project' },
           { slug: 'guides/delivery', label: 'Build and deploy' },
           { slug: 'guides/native', label: 'Native starters' },

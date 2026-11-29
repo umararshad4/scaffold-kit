@@ -1,5 +1,5 @@
 import { basename, resolve } from 'node:path';
-import { choices, managers, presets, resolvePlan, validateName } from './catalog.mjs';
+import { choices, extraIds, managers, presets, resolvePlan, validateName } from './catalog.mjs';
 import { nativePlan, nativeStarters } from './native.mjs';
 import { personalPreset } from './presets.mjs';
 import { changeSetting, recipeCommand, shellWord } from './recipe-command.mjs';
@@ -26,7 +26,11 @@ const hints = {
   tags: 'Attach checked assets to a tagged GitHub Release.', 'release-please': 'Generate automated version and changelog PRs.',
   changesets: 'Version JavaScript packages from committed changesets.',
   yjs: 'Share a persisted list across tabs in one browser.', bearer: 'Protect a server route with a shared credential.', session: 'Create user accounts and cookie-backed sessions with Better Auth.',
-  docker: 'Generate containers and a Compose file.', render: 'Generate a Render API blueprint.', netlify: 'Generate static frontend deployment settings.',
+  docker: 'Generate containers and a Compose file.', render: 'Generate a Render API blueprint.', netlify: 'Deploy the static frontend on Netlify.',
+  vercel: 'Deploy the static frontend on Vercel.', cloudflare: 'Serve the static frontend with Cloudflare Workers.',
+  fly: 'Deploy the API container on Fly.io.', railway: 'Deploy the API container on Railway.',
+  'tanstack-query': 'Cache and refetch server state with TanStack Query.',
+  stripe: 'Add Stripe Checkout and verified webhooks to the API.', polar: 'Add Polar checkout and verified webhooks to the API.',
   biome: 'Lint and format JavaScript and TypeScript.', ruff: 'Lint and format Python.', vitest: 'Add a web test suite.',
   true: 'Generate a workflow for this stack.', false: 'Skip the workflow.', none: 'Leave this integration out.',
 };
@@ -58,6 +62,8 @@ function overview(stack) {
   if (stack.style === 'tailwind') rows.push('Styling    ' + names[stack.style]);
   if (stack.sync !== 'none') rows.push('Sync       ' + names[stack.sync]);
   if (stack.auth !== 'none') rows.push('Auth       ' + names[stack.auth]);
+  if (stack.query && stack.query !== 'none') rows.push('Data       ' + names[stack.query]);
+  if (stack.payments && stack.payments !== 'none') rows.push('Payments   ' + names[stack.payments]);
   if (stack.deploy !== 'none') rows.push('Delivery   ' + names[stack.deploy]);
   if (stack.release && stack.release !== 'none') rows.push('Releases   ' + names[stack.release]);
   if (stack.lint && stack.lint !== 'none') rows.push('Lint       ' + names[stack.lint]);
@@ -99,16 +105,25 @@ function addonOptions(stack) {
     ['orm', 'drizzle', 'none'], ['orm', 'sqlalchemy', 'none'], ['sync', 'yjs', 'none'],
     ...choices.auth.filter(v => v !== 'none').map(v => ['auth', v, 'none']),
     ['lint', 'biome', 'none'], ['lint', 'ruff', 'none'], ['testing', 'vitest', 'none'],
-    ['deploy', 'docker', 'none'], ['deploy', 'netlify', 'none'], ['deploy', 'render', 'none'], ['ci', true, false],
+    ['query', 'tanstack-query', 'none'], ...choices.payments.filter(v => v !== 'none').map(v => ['payments', v, 'none']),
+    ...choices.deploy.filter(v => v !== 'none').map(v => ['deploy', v, 'none']), ['ci', true, false],
     ...choices.release.filter(v => v !== 'none').map(v => ['release', v, 'none']),
   ];
-  return definitions.map(([field, value, off]) => {
+  const single = definitions.map(([field, value, off]) => {
     const checked = stack[field] === value;
     const label = field === 'ci' ? 'GitHub Actions CI' : names[value];
     const item = { value: field + '/' + value, label, checked, hint: hints[value] };
     try { return { ...item, stack: resolvePlan({ ...stack, [field]: checked ? off : value }).stack }; }
     catch (error) { return { ...item, disabled: error.message }; }
   });
+  // Extras are independent toggles on one list. Older catalog revisions have none.
+  const extras = stack.extras ? extraIds.map(id => {
+    const checked = stack.extras.includes(id);
+    const item = { value: 'extras/' + id, label: names[id], checked, hint: 'Extra' };
+    try { return { ...item, stack: resolvePlan({ ...stack, extras: checked ? stack.extras.filter(e => e !== id) : [...stack.extras, id] }).stack }; }
+    catch (error) { return { ...item, disabled: error.message }; }
+  }) : [];
+  return [...single, ...extras];
 }
 
 async function selectAddons(ui, initial, command) {
@@ -127,7 +142,7 @@ async function selectAddons(ui, initial, command) {
 async function editStack(ui, stack, command) {
   let selected = 'addons';
   while (true) {
-    const settings = Object.entries(fields).map(([key, label]) => {
+    const settings = Object.entries(fields).filter(([key]) => key !== 'extras').map(([key, label]) => {
       const options = editChoices(stack, key, true);
       const enabled = options.filter(o => !o.disabled);
       return { value: key, label: label.padEnd(19) + (names[stack[key]] || '—'), options,

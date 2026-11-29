@@ -17,18 +17,27 @@ function run(args, env = process.env) {
 
 }
 
+const ids = ['next', 'astro', 'nest', 'nuxt', 'tanstack-start', 'sveltekit', 'react-router', 'solid-start', 'elysia'];
+const entries = { next: 'src/app/page.tsx', astro: 'src/pages/index.astro', nest: 'src/main.ts', nuxt: 'app/app.vue',
+  'tanstack-start': 'src/router.tsx', sveltekit: 'src/routes/+page.svelte', 'react-router': 'app/root.tsx',
+  'solid-start': 'src/app.tsx', elysia: 'main.ts' };
+
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'native check '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
 
-test('lists five maintainers and produces a complete offline plan without reserving a directory', t => {
+test('lists every maintainer and produces a complete offline plan without reserving a directory', t => {
   const root = scratch(t);
   const list = run(['list', '--json']);
   assert.equal(list.status, 0, list.stderr);
-  assert.deepEqual(JSON.parse(list.stdout).map(row => row.id), ['next', 'astro', 'nest', 'nuxt', 'tanstack-start']);
-  for (const id of ['next', 'astro', 'nest', 'nuxt', 'tanstack-start', 'nestjs', 'nextjs']) {
+  const rows = JSON.parse(list.stdout);
+  assert.deepEqual(rows.map(row => row.id), ids);
+  assert.deepEqual(rows.filter(row => row.category === 'backend').map(row => row.id), ['nest', 'elysia']);
+  assert.ok(rows.every(row => ['frontend', 'backend'].includes(row.category)));
+  assert.match(run(['--help']).stdout, new RegExp('Starters: ' + ids.join(', ') + '\\.'));
+  for (const id of [...ids, 'nestjs', 'nextjs']) {
     const dest = join(root, id + '-project');
     const row = run(['plan', id, dest, '--json']);
     assert.equal(row.status, 0, row.stderr);
@@ -45,15 +54,41 @@ test('lists five maintainers and produces a complete offline plan without reserv
 
 test('plans project-manager-specific commands for each official starter', t => {
   const root = scratch(t);
-  for (const id of ['next', 'astro', 'nest', 'nuxt', 'tanstack-start']) {
+  // These generators have no package-manager option when installation is skipped.
+  const managerless = ['astro', 'sveltekit', 'solid-start', 'elysia'];
+  for (const id of ids) {
     for (const manager of ['pnpm', 'yarn', 'bun']) {
       const result = run(['plan', id, join(root, 'demo'), '--pm', manager, '--json']);
       assert.equal(result.status, 0, result.stderr);
       const plan = JSON.parse(result.stdout);
       assert.equal(plan.packageManager, manager);
       assert.equal(plan.nextSteps[0], manager + ' install');
-      if (id !== 'astro') assert.ok(plan.command.includes(id === 'next' ? '--use-' + manager : manager));
+      if (!managerless.includes(id)) assert.ok(plan.command.includes(id === 'next' ? '--use-' + manager : manager));
     }
+  }
+});
+
+test('plans the added upstream starters with fixed non-interactive commands', t => {
+  const root = scratch(t);
+  const expected = {
+    sveltekit: ['frontend', ['sv@1.4.0', 'sv', 'create', 'demo', '--template', 'minimal', '--types', 'ts', '--no-add-ons', '--no-install']],
+    'react-router': ['frontend', ['create-react-router@8.5.1', 'create-react-router', 'demo', '--template',
+      'https://github.com/remix-run/react-router-templates/tree/338a991a4c4d2474ea8d3699cfcd5a77a27c9424/default',
+      '--package-manager', 'npm', '--no-install', '--no-git-init', '--no-agent-skills', '--no-motion', '--yes']],
+    'solid-start': ['frontend', ['create-solid@0.12.0', 'create-solid', 'demo', '--template', 'basic', '--solidstart', '--v2', '--ts']],
+    elysia: ['backend', ['create-elysia@0.1.0', 'create-elysia', 'demo', '--template', 'bun']],
+  };
+  for (const [id, [category, [generator, ...args]]] of Object.entries(expected)) {
+    const result = run(['plan', id, join(root, 'demo'), '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    const plan = JSON.parse(result.stdout);
+    assert.equal(plan.category, category);
+    assert.equal(plan.entry, entries[id]);
+    assert.equal(plan.generator, generator);
+    assert.deepEqual(plan.command, ['npm', 'exec', '--yes', '--package=' + generator, '--', ...args]);
+    assert.ok(plan.docs.startsWith('https://'));
+    assert.equal(plan.nextSteps.at(-1), 'npm run ' + (id === 'elysia' ? 'start' : 'dev'));
+    assert.equal(run(['plan', id, join(root, 'demo'), '--ui', 'radix']).status === 0, false);
   }
 });
 
@@ -79,11 +114,9 @@ test('refuses bad names, unsupported flags, existing files and dangling symlinks
 
 // Explicit network check: SCAFFOLD_NATIVE_E2E=1 node --test tests/native.test.mjs
 if (process.env.SCAFFOLD_NATIVE_E2E === '1') {
-  test('creates all five official starters and preserves their original files', t => {
+  test('creates every official starter and preserves their original files', t => {
     const root = scratch(t);
-    const projects = { next: 'src/app/page.tsx', astro: 'src/pages/index.astro',
-      nest: 'src/main.ts', nuxt: 'app/app.vue', 'tanstack-start': 'src/router.tsx' };
-    for (const [id, entry] of Object.entries(projects)) {
+    for (const [id, entry] of Object.entries(entries)) {
       const dest = join(root, 'from-' + id);
       const result = run(['create', id, dest, '--json']);
       assert.equal(result.status, 0, result.stderr);

@@ -1,5 +1,12 @@
-export const previousCatalogVersion = '2026-11-29.1';
-export const catalogVersion = '2026-11-29.4';
+// Every revision a recipe may record, oldest first. Newer revisions only add choices.
+export const catalogRevisions = ['2026-11-29.1', '2026-11-29.2', '2026-11-29.3', '2026-11-29.4', '2026-11-30.1'];
+export const previousCatalogVersion = catalogRevisions[0];
+export const catalogVersion = catalogRevisions.at(-1);
+// The revision that introduced the workspace home, typed tasks API and tooling options.
+export const workbenchRevision = '2026-11-29.4';
+export function atLeast(revision, minimum) {
+  return revision !== undefined && catalogRevisions.indexOf(revision) >= catalogRevisions.indexOf(minimum);
+}
 export const nodeRange = '^24.15.0 || >=26.0.0';
 
 export const managers = {
@@ -21,15 +28,47 @@ export const choices = {
   release: ['none', 'tags', 'release-please', 'changesets'],
   architecture: ['single', 'workspace', 'microfrontend'],
   structure: ['feature', 'layered'],
-  lint: ['none', 'biome', 'ruff'],
+  lint: ['none', 'biome', 'eslint', 'oxlint', 'ruff'],
   testing: ['none', 'vitest'],
   style: ['css', 'tailwind', 'none'],
   database: ['none', 'sqlite', 'postgres'],
   orm: ['none', 'drizzle', 'sqlalchemy'],
   sync: ['none', 'yjs'],
   auth: ['none', 'bearer', 'session'],
-  deploy: ['none', 'docker', 'netlify', 'render'],
+  deploy: ['none', 'docker', 'netlify', 'render', 'vercel', 'cloudflare', 'fly', 'railway'],
+  query: ['none', 'tanstack-query'],
+  payments: ['none', 'stripe', 'polar'],
+  hooks: ['none', 'husky', 'lefthook', 'pre-commit'],
+  license: ['none', 'mit', 'apache-2.0', 'isc'],
+  updates: ['none', 'renovate', 'dependabot'],
 };
+// Independent project essentials. A recipe records any subset as a sorted list.
+export const extraIds = ['turborepo', 'editorconfig', 'vscode', 'nvmrc', 'devcontainer', 'commitlint', 'coverage', 'mypy',
+  'community', 'codeowners', 'codeql', 'gitleaks'];
+function extraProblem(id, p) {
+  if (id === 'turborepo' && (p.architecture === 'single' || p.python || !p.hasJs)) return 'Turborepo orchestrates JavaScript workspaces. Choose a workspace without a Python API.';
+  if (id === 'nvmrc' && !p.hasJs) return 'Node version files need a JavaScript project.';
+  if (id === 'commitlint' && !['husky', 'lefthook'].includes(p.hooks)) return 'commitlint runs from a commit-msg hook. Choose --hooks husky or lefthook.';
+  if (id === 'coverage' && p.testing !== 'vitest') return 'Coverage reports need --testing vitest.';
+  if (id === 'mypy' && !p.python) return 'mypy checks a FastAPI project.';
+}
+export const extraLabels = { turborepo: 'Turborepo', editorconfig: 'EditorConfig', vscode: 'VS Code settings', nvmrc: 'Node version files',
+  devcontainer: 'Dev container', commitlint: 'commitlint', coverage: 'Test coverage', mypy: 'mypy', community: 'Community files',
+  codeowners: 'CODEOWNERS', codeql: 'CodeQL scanning', gitleaks: 'gitleaks secret scan' };
+export function readExtras(value) {
+  if (value === undefined) return [];
+  const list = typeof value === 'string' ? value.split(',').map(item => item.trim()).filter(Boolean) : value;
+  if (!Array.isArray(list) || list.some(item => typeof item !== 'string')) throw Error('extras must be a list of names.');
+  for (const item of list) if (!extraIds.includes(item)) throw Error(`Unknown extra '${item}'. Choose ${extraIds.join(', ')}.`);
+  if (new Set(list).size !== list.length) throw Error('List each extra once.');
+  return extraIds.filter(id => list.includes(id));
+}
+// Choices added by a revision. Older recipes reject them and omit them from stackkit.json.
+const introduced = { query: '2026-11-30.1', payments: '2026-11-30.1', hooks: '2026-11-30.1', license: '2026-11-30.1', updates: '2026-11-30.1', extras: '2026-11-30.1' };
+const introducedValues = { lint: { eslint: '2026-11-30.1', oxlint: '2026-11-30.1' }, deploy: { vercel: '2026-11-30.1', cloudflare: '2026-11-30.1', fly: '2026-11-30.1', railway: '2026-11-30.1' } };
+export const queryFrontends = ['react', 'vue', 'svelte', 'preact'];
+const staticHosts = ['netlify', 'vercel', 'cloudflare'];
+const apiHosts = ['render', 'fly', 'railway'];
 
 export const presets = {
   web: { mode: 'frontend', frontend: 'react' },
@@ -42,13 +81,13 @@ export const presets = {
 
 export function readRecipe(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('A recipe must be a JSON object.');
-  const allowed = ['name', 'schemaVersion', 'catalogVersion', 'ci', ...Object.keys(choices)];
+  const allowed = ['name', 'schemaVersion', 'catalogVersion', 'ci', 'extras', ...Object.keys(choices)];
   for (const key of Object.keys(input)) {
     if (!allowed.includes(key)) throw Error(`Unknown recipe field: ${key}.`);
   }
   if (input.schemaVersion !== undefined && input.schemaVersion !== 1)
     throw Error('Unsupported recipe schema. This release reads schemaVersion 1.');
-  if (input.catalogVersion !== undefined && ![previousCatalogVersion, '2026-11-29.2', '2026-11-29.3', catalogVersion].includes(input.catalogVersion))
+  if (input.catalogVersion !== undefined && !catalogRevisions.includes(input.catalogVersion))
     throw Error(`Catalog mismatch. This release ships ${catalogVersion}; use the toolkit version recorded with your recipe.`);
   return input;
 }
@@ -81,8 +120,13 @@ export function resolvePlan(input = {}) {
   const react = frontend === 'react';
   const jsApi = hasApi && backend !== 'fastapi';
   const reactOptions = ['language', 'router', 'ui'];
-  const modern = revision === catalogVersion;
-  const profiles = modern || revision === '2026-11-29.3';
+  const modern = atLeast(revision, workbenchRevision);
+  const profiles = atLeast(revision, '2026-11-29.3');
+  const current = atLeast(revision, '2026-11-30.1');
+  for (const [key, since] of Object.entries(introduced))
+    if (Object.hasOwn(input, key) && !atLeast(revision, since)) throw Error(`Upgrade the catalog to ${since} before selecting ${key}.`);
+  for (const [key, values] of Object.entries(introducedValues))
+    if (values[input[key]] && !atLeast(revision, values[input[key]])) throw Error(`Upgrade the catalog to ${values[input[key]]} before selecting ${key} ${input[key]}.`);
   if (!modern && (input.lint || input.testing)) throw Error('Upgrade the catalog before selecting tooling.');
   if (!profiles && [...reactOptions, 'runtime', 'release'].some(key => Object.hasOwn(input, key)))
     throw Error('Upgrade the catalog before selecting these options.');
@@ -122,20 +166,38 @@ export function resolvePlan(input = {}) {
   if (orm === 'sqlalchemy' && (backend !== 'fastapi' || database === 'none'))
     throw Error('The SQLAlchemy recipe needs FastAPI with SQLite or PostgreSQL.');
   if (architecture === 'microfrontend' && deploy !== 'none') throw Error('Microfrontend hosts and remotes deploy separately. Choose --deploy none and follow the two-site guide.');
-  if (deploy === 'netlify' && mode !== 'frontend') throw Error('The Netlify recipe serves static frontend projects. Choose Docker for a full stack.');
-  if (deploy === 'render' && mode !== 'backend') throw Error('The Render recipe serves a standalone backend. Choose Docker for a full stack.');
-  if (deploy === 'render' && database === 'sqlite') throw Error('The Render recipe has no persistent disk. Choose postgres, or Docker with a SQLite volume.');
+  const host = { netlify: 'Netlify', vercel: 'Vercel', cloudflare: 'Cloudflare Workers', render: 'Render', fly: 'Fly.io', railway: 'Railway' }[deploy];
+  if (staticHosts.includes(deploy) && mode !== 'frontend') throw Error(`The ${host} recipe serves static frontend projects. Choose Docker for a full stack.`);
+  if (apiHosts.includes(deploy) && mode !== 'backend') throw Error(`The ${host} recipe serves a standalone backend. Choose Docker for a full stack.`);
+  if (apiHosts.includes(deploy) && database === 'sqlite') throw Error(`The ${host} recipe runs stateless containers. Choose postgres, or Docker with a SQLite volume.`);
+  const query = input.query ?? 'none';
+  if (query !== 'none' && !queryFrontends.includes(frontend))
+    throw Error('TanStack Query needs a React, Vue, Svelte or Preact frontend. Its Solid adapter does not support Solid 2 yet.');
+  const payments = input.payments ?? 'none';
+  if (payments !== 'none' && !jsApi) throw Error('Payments need a JavaScript API (Fastify, Express or Hono). Choose backend or fullstack.');
   const lint = input.lint ?? 'none';
   const testing = input.testing ?? 'none';
   if (lint === 'ruff' && backend !== 'fastapi') throw Error('Ruff requires a Python API.');
-  if (lint === 'biome' && !hasJs) throw Error('Biome requires JavaScript.');
+  if (['biome', 'eslint', 'oxlint'].includes(lint) && !hasJs) throw Error(`${{ biome: 'Biome', eslint: 'ESLint', oxlint: 'Oxlint' }[lint]} requires JavaScript.`);
+  const hooks = input.hooks ?? 'none';
+  if ((hooks === 'husky' || hooks === 'lefthook') && !hasJs) throw Error('Husky and Lefthook install through package.json. Choose pre-commit for a Python project.');
+  if ((hooks === 'husky' || hooks === 'lefthook') && !['biome', 'eslint', 'oxlint'].includes(lint)) throw Error('Git hooks run your JavaScript linter on staged files. Choose --lint biome, eslint or oxlint first.');
+  const license = input.license ?? 'none';
+  const updates = input.updates ?? 'none';
   if (testing === 'vitest' && !hasWeb) throw Error('Vitest requires a web app.');
   const pm = hasJs ? input.pm ?? 'npm' : undefined;
   const stack = { schemaVersion: 1, catalogVersion: input.catalogVersion ?? catalogVersion, name, mode, frontend, backend, ...(pm && { pm }),
     architecture, structure, style, database, orm, sync, auth, deploy, ci,
-    ...(profiles && { release }), ...(modern && { lint, testing }),
+    ...(profiles && { release }), ...(modern && { lint, testing }), ...(current && { query, payments, hooks, license, updates, extras: [] }),
     ...(modern && hasWeb && frontend !== 'vanilla' && { language }), ...(react && profiles && { language, router, ui }),
     ...(jsApi && profiles && { runtime }) };
+  if (current) {
+    stack.extras = readExtras(input.extras);
+    for (const id of stack.extras) {
+      const problem = extraProblem(id, { ...stack, hasJs, python: backend === 'fastapi' });
+      if (problem) throw Error(problem);
+    }
+  }
   return { ...stack, stack, hasJs, hasWeb, hasApi, python: backend === 'fastapi',
     packageManagerVersion: pm ? managers[pm].version : undefined,
     webDir: hasWeb && architecture !== 'single' ? 'apps/web' : '',

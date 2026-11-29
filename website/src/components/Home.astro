@@ -10,17 +10,15 @@ import { starter, runnerCommand } from '../lib/compose.mjs';
 import pkg from '../../../package.json';
 const initial = resolvePlan(starter);
 const count = Object.keys(render(initial)).length;
-const marks = { react: "seti:react", svelte: "seti:svelte", vue: "seti:vue", solid: "solidjs", npm: "npm", pnpm: "pnpm", bun: "bun", node: "node", typescript: "seti:typescript", javascript: "seti:javascript", prisma: "seti:prisma", docker: "seti:docker" } as const;
-const rows = directory.flatMap(g => g.rows);
-const parts = [
-  { id: 'stack', label: 'Stack', icon: 'window', fields: ['mode','frontend','backend','runtime','pm'] },
-  { id: 'web', label: 'Frontend', icon: 'puzzle', fields: ['language','router','ui','style','sync'] },
-  { id: 'data', label: 'Data & access', icon: 'database', fields: ['database','orm','auth'] },
-  { id: 'project', label: 'Project', icon: 'list-format', fields: ['architecture','structure'] },
-  { id: 'delivery', label: 'Delivery', icon: 'code-branch', fields: ['deploy','release','ci'] },
-] as const;
-const extras = Object.keys(choices).filter(key => !parts.some(p => p.fields.includes(key as never)));
-const inputGroups = parts.map(p => ({...p, fields: p.id === 'project' ? [...p.fields,...extras] : p.fields}));
+const marks = { react: "seti:react", svelte: "seti:svelte", vue: "seti:vue", solid: "solidjs", npm: "npm", pnpm: "pnpm", bun: "bun", node: "node", typescript: "seti:typescript", javascript: "seti:javascript", docker: "seti:docker", biome: "biome", vercel: "vercel", cloudflare: "cloudflare", netlify: "netlify" } as const;
+// Composer tabs mirror the catalog categories so each tab only holds settings from that area.
+const icons = { project: 'list-format', frontend: 'window', backend: 'server', auth: 'padlock', payments: 'star', toolchain: 'setting', repository: 'github', delivery: 'rocket' } as const;
+const tabLabels = { project: 'Project', frontend: 'Frontend', backend: 'Backend', auth: 'Auth', payments: 'Payments', toolchain: 'Quality', repository: 'Repo', delivery: 'Deploy' } as const;
+const inputGroups = directory.filter(g => g.id in icons).map(g => ({
+  id: g.id, label: tabLabels[g.id as keyof typeof tabLabels], icon: icons[g.id as keyof typeof icons],
+  rows: g.rows.filter(r => r.kind === 'recipe' && (r.id in choices || r.id === 'ci' || r.multi)),
+  starters: g.rows.filter(r => r.kind === 'starter'),
+}));
 ---
 <kit-composer class="landing not-content" data-labels={JSON.stringify(names)}>
   <section class="launch">
@@ -60,18 +58,18 @@ const inputGroups = parts.map(p => ({...p, fields: p.id === 'project' ? [...p.fi
           {inputGroups.map((p,i) => <button data-part={p.id} aria-pressed={i===0}><Icon name={p.icon} size=".95rem" />{p.label}</button>)}
         </div>
         {inputGroups.map((part, i) => <div class="settings" data-section={part.id} hidden={i>0}>
-          {part.id === 'stack' && <form class="name-row" data-name-form>
+          {part.id === 'project' && <form class="name-row" data-name-form>
             <label for="project-name">Project directory</label>
             <input id="project-name" value={initial.stack.name} maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" required />
             <button type="submit">Apply</button>
           </form>}
-          {part.fields.map(key => {
-            const row = rows.find(r => r.id===key);
-            return <fieldset data-field={key}><legend>{row?.label ?? key}</legend>
-              <div>{(row?.options ?? (choices[key] ?? []).map(value => ({value,label:value}))).map(option =>
-                <button type="button" data-value={option.value} aria-pressed={String(initial.stack[key])===option.value}>{marks[option.value] && <Icon name={marks[option.value]} size="1rem" />}{option.label}</button>)}</div>
-            </fieldset>;
-          })}
+          {part.rows.map(row => <fieldset data-field={row.multi ? 'extras' : row.id} data-multi={row.multi ? '' : undefined}><legend>{row.label}{row.multi && <small> · choose any</small>}</legend>
+            <div>{row.options.map(option =>
+              <button type="button" data-value={option.value} aria-pressed={String(row.multi ? initial.stack.extras.includes(option.value) : String(initial.stack[row.id as keyof typeof initial.stack])===option.value)}>{marks[option.value as keyof typeof marks] && <Icon name={marks[option.value as keyof typeof marks]} size="1rem" />}{option.label}</button>)}</div>
+          </fieldset>)}
+          {part.starters.map(row => <div class="starters"><strong>{row.label}</strong> <span>official generators, run with <code>scaffold-kit native create</code>:</span>
+            <ul>{row.options.map(o => <li><a href={'/guides/native/#' + o.value} title={o.generator}>{o.label}</a></li>)}</ul>
+          </div>)}
         </div>)}
         <p class="notice" data-notice role="status"></p>
       </div>
@@ -132,6 +130,10 @@ const inputGroups = parts.map(p => ({...p, fields: p.id === 'project' ? [...p.fi
   .name-row input {background:var(--surface);color:var(--sl-color-white);border:1px solid var(--line-control);border-radius:.32rem;font: .82rem var(--sl-font-system-mono);padding:.34rem .5rem;width:10rem;max-width:100%}
   .name-row button {color:var(--link);font-size:.8rem}
   fieldset {padding:0;border:0;margin:.85rem 0 0}
+  legend small {font-weight:450;color:var(--sl-color-gray-3)}
+  .starters {margin-top:1rem;padding-top:.8rem;border-top:1px dashed var(--line-control);font-size:.82rem;color:var(--sl-color-gray-3)}
+  .starters strong {color:var(--sl-color-white)}
+  .starters ul {display:flex;flex-wrap:wrap;gap:.2rem .85rem;list-style:none;padding:0;margin:.35rem 0 0}
   legend,.out-head strong,.cmd-title strong {font-size:.87rem;font-weight:640;color:var(--sl-color-white)}
   fieldset div {display:flex;flex-wrap:wrap;gap:.33rem;margin-top:.35rem}
   fieldset button {display:inline-flex;align-items:center;gap:.32rem;font-size:.83rem;line-height:1.4;border:1px solid var(--line-control);border-radius:.35rem;padding:.36rem .6rem}

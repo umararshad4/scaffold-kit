@@ -1,4 +1,8 @@
-import { previousCatalogVersion, catalogVersion, managers } from './catalog.mjs';
+import { queryGuideLines } from './query.mjs';
+import { toolingGuideLines } from './tooling.mjs';
+import { extrasGuideLines } from './extras.mjs';
+import { paymentsGuideLines } from './payments.mjs';
+import { previousCatalogVersion, atLeast, workbenchRevision, managers } from './catalog.mjs';
 
 export function installSteps(plan) {
   const steps = [];
@@ -20,7 +24,7 @@ export function guide(p) {
   if (p.python) out.push('Install uv and a Python version matching the generated pyproject.toml.');
   out.push('', 'Run from this directory. If you created the project with --install, skip the installation lines.', '',
     code([...installSteps(p), devCommand(p)]), '');
-  if (p.hasWeb) out.push(p.catalogVersion === catalogVersion ? 'Open http://localhost:5173. Complete a launch checklist item and reload to see your saved progress.' : 'Open http://localhost:5173. The counter exercises the framework’s local state.', '');
+  if (p.hasWeb) out.push(atLeast(p.catalogVersion, workbenchRevision) ? 'Open http://localhost:5173. Complete a launch checklist item and reload to see your saved progress.' : 'Open http://localhost:5173. The counter exercises the framework’s local state.', '');
   if (p.hasApi) out.push('Check the running API from a second terminal.', '',
     code(['curl -fsS http://127.0.0.1:3001/api/health', 'curl -fsS http://127.0.0.1:3001/api/ready']), '');
   if (p.architecture !== 'single') out.push('The root dev script starts the selected apps together. Ctrl-C stops them. Start one on its own with ' +
@@ -34,7 +38,7 @@ export function guide(p) {
   if (p.mode === 'fullstack') out.push('## Connect the web app and API', '',
     'During development Vite forwards /api to http://127.0.0.1:3001. To use another API, set API_ORIGIN before starting Vite. For production, route /api to the API under the same origin. For separate origins, set VITE_API_ORIGIN before building and configure the API to allow your web origin. Any VITE_ variable is public browser configuration.', '');
   const apiPrefix = p.apiDir ? p.apiDir + '/' : '';
-  if (p.catalogVersion === catalogVersion && p.hasApi)
+  if (atLeast(p.catalogVersion, workbenchRevision) && p.hasApi)
     out.push('See [the tasks API guide](./' + apiPrefix + 'API.md) for routes, database setup and client usage.', '');
   if (p.auth === 'session') out.push('Set the auth secret and public origin, then migrate the database as described in [the user session guide](./' + apiPrefix + 'AUTH.md).', '');
   if (p.database !== 'none' || p.auth === 'bearer') {
@@ -46,6 +50,9 @@ export function guide(p) {
   }
   if (p.sync === 'yjs') out.push('## Try local sync', '',
     'Open this web app in two tabs on the same origin and browser profile. Add an item in either tab, check the other tab, then reload. Yjs exchanges changes over BroadcastChannel and y-indexeddb persists them in the browser. Cross-device sync needs a separate authenticated provider. A first visit while offline also needs an app-shell caching strategy.', '');
+  out.push(...queryGuideLines(p), ...paymentsGuideLines(p));
+  const conventions = [...toolingGuideLines(p), ...extrasGuideLines(p)];
+  if (conventions.length) out.push('## Project conventions', '', ...conventions, '');
   if (p.orm !== 'none') out.push('The ' + p.orm + ' schema and example commands are described in [the API database guide](./' + apiPrefix + 'ORM.md).', '');
   if (p.orm !== 'none' && p.deploy === 'docker') {
     const tool = p.python ? '/opt/venv/bin/python -m app.db' : (p.runtime === 'bun' ? 'bun' : 'node') + ' scripts/db.mjs';

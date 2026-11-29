@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { posix as path } from 'node:path';
-import { catalogVersion } from './catalog.mjs';
+import { atLeast, workbenchRevision } from './catalog.mjs';
 import { workspaceView } from './workbench.mjs';
 import { panelComponent } from './web-panels.mjs';
 import { reactProfile } from './react.mjs';
+import { queryProfile } from './query.mjs';
 
 const viteVersion = '8.4.0';
 const scripts = { dev: 'vite', build: 'vite build', preview: 'vite preview' };
@@ -74,7 +75,7 @@ function hostConfig(plan, framework) {
   if (framework.plugin) {
     const importName = plan.frontend === 'svelte' ? '{ svelte }' : plan.frontend;
     imports.push(`import ${importName} from '${framework.plugin}';`);
-    const vueElements = plan.frontend === 'vue' && plan.catalogVersion !== catalogVersion
+    const vueElements = plan.frontend === 'vue' && !atLeast(plan.catalogVersion, workbenchRevision)
       ? "{ template: { compilerOptions: { isCustomElement: tag => tag.startsWith('kit-') } } }"
       : '';
     plugins.push(`${plan.frontend}(${vueElements})`);
@@ -226,7 +227,7 @@ export function webFiles(plan) {
   const write = (location, content) => { files[path.join(plan.webDir, location)] = content; };
   const directory = plan.structure === 'feature' ? 'features/home' : 'pages';
   const typed = plan.frontend === 'react' && plan.language === 'typescript';
-  const modern = plan.catalogVersion === catalogVersion;
+  const modern = atLeast(plan.catalogVersion, workbenchRevision);
   const typedWeb = modern && plan.language === 'typescript';
   const home = `${directory}/Home.${(typed || typedWeb && framework.extension === 'jsx') ? 'tsx' : framework.extension}`;
   const entry = typed || typedWeb && framework.extension === 'jsx' ? 'main.tsx' : typedWeb ? 'main.ts' : framework.extension === 'jsx' ? 'main.jsx' : 'main.js';
@@ -246,7 +247,13 @@ export function webFiles(plan) {
       write('src/' + panel.source, template(panel.template).replaceAll('__PROJECT__', plan.name));
     }
   }
-  const dependencies = { ...framework.dependencies, ...profile?.dependencies };
+  const query = modern ? queryProfile(plan, home, typedWeb) : undefined;
+  if (query) {
+    panels.push(query.panel);
+    imports.splice(2, 0, ...query.imports);
+    for (const [file, body] of Object.entries(query.files)) write(file, body);
+  }
+  const dependencies = { ...framework.dependencies, ...profile?.dependencies, ...query?.dependencies };
   const devDependencies = { ...framework.devDependencies, ...profile?.devDependencies };
   if (plan.sync === 'yjs') Object.assign(dependencies, { yjs: '13.6.33', 'y-indexeddb': '9.0.12' });
   const tailwind = plan.style === 'tailwind';
@@ -257,7 +264,7 @@ export function webFiles(plan) {
   write('index.html', hostIndex(plan.name, entry));
   write('vite.config.js', hostConfig(plan, framework));
   const mount = typed ? `const root = document.getElementById('app');\nif (!root) throw Error('Missing app container');\ncreateRoot(root).render(<${profile.routed ? 'AppRouter' : 'Home'} />);` : typedWeb ? framework.mount.replace("document.querySelector('#app')", "document.getElementById('app')!") : framework.mount;
-  write('src/' + entry, imports.filter(Boolean).join('\n') + '\n\n' + mount + '\n');
+  write('src/' + entry, imports.filter(Boolean).join('\n') + '\n\n' + (query ? query.mount(mount) : mount) + '\n');
   const view = !modern ? homeView(plan, framework, home, panels) : plan.frontend === 'vanilla'
     ? vanillaWorkspace(plan, home, panels) : workspaceView(plan, home, panels);
   write('src/' + home, view);
@@ -271,7 +278,9 @@ export function webFiles(plan) {
   }
   if (typedWeb && !typed) {
     const pkg = JSON.parse(files[path.join(plan.webDir, 'package.json')]);
-    pkg.devDependencies.typescript = plan.frontend === 'svelte' ? '6.0.3' : '7.0.2';
+    // vue-tsc and svelte-check load the TypeScript 6 compiler API. Catalog 2026-11-29.4 paired Vue with 7.0.2, which vue-tsc cannot load.
+    const compilerApi = plan.frontend === 'svelte' || (plan.frontend === 'vue' && atLeast(plan.catalogVersion, '2026-11-30.1'));
+    pkg.devDependencies.typescript = compilerApi ? '6.0.3' : '7.0.2';
     const tool = { vue: 'vue-tsc', svelte: 'svelte-check' }[plan.frontend];
     if (tool) pkg.devDependencies[tool] = tool === 'vue-tsc' ? '3.3.14' : '4.7.8';
     pkg.scripts.typecheck = tool === 'svelte-check' ? 'svelte-check --tsconfig ./tsconfig.json' : (tool || 'tsc') + ' --noEmit';

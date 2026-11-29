@@ -1,39 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, lstatSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { catalogVersion, resolvePlan } from './catalog.mjs';
+import { catalogVersion, extraIds, extraLabels, resolvePlan } from './catalog.mjs';
 import { render } from './project.mjs';
+import { filePatch, git, inspect, readProjectPlan, replace } from './project-files.mjs';
+
+export { filePatch, inspect, readProjectPlan, replace };
 
 const hash = value => value === null ? null : createHash('sha256').update(value).digest('hex');
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
 const stateFile = '.scaffold-kit-add.sqlite';
-
-function inspect(root, file) {
-  let path = root;
-  for (const part of file.split('/')) {
-    path = join(path, part);
-    const s = stat(path);
-    if (!s) return null;
-    if (path === join(root, file) ? !s.isFile() : !s.isDirectory()) throw Error('Expected a regular project path: ' + file);
-  }
-  const bytes = readFileSync(path);
-  if (!Buffer.from(bytes.toString()).equals(bytes)) throw Error('Expected UTF-8 text: ' + file);
-  return bytes.toString();
-}
-
-export function readProjectPlan(root) {
-  const contents = inspect(root, 'stackkit.json');
-  if (contents === null) throw Error('No stackkit.json in ' + root + '. Choose a recipe-generated project.');
-  const saved = JSON.parse(contents);
-  const plan = resolvePlan(saved);
-  if (!isDeepStrictEqual(saved, plan.stack)) throw Error('Expected a complete versioned stackkit.json from Scaffold Kit.');
-  return plan;
-}
 
 const integrationOptions = {
   tailwind: { label: 'Tailwind CSS', settings: { style: 'tailwind' } },
@@ -44,6 +25,26 @@ const integrationOptions = {
   session: { label: 'User sessions', settings: { auth: 'session' } },
   auth: { label: 'Bearer authentication', settings: { auth: 'bearer' } },
   docker: { label: 'Docker Compose', settings: { deploy: 'docker' } },
+  vercel: { label: 'Vercel static deployment', settings: { deploy: 'vercel' } },
+  cloudflare: { label: 'Cloudflare Workers static deployment', settings: { deploy: 'cloudflare' } },
+  netlify: { label: 'Netlify static deployment', settings: { deploy: 'netlify' } },
+  fly: { label: 'Fly.io API deployment', settings: { deploy: 'fly' } },
+  railway: { label: 'Railway API deployment', settings: { deploy: 'railway' } },
+  render: { label: 'Render API deployment', settings: { deploy: 'render' } },
+  'tanstack-query': { label: 'TanStack Query', settings: { query: 'tanstack-query' } },
+  stripe: { label: 'Stripe checkout and webhooks', settings: { payments: 'stripe' } },
+  polar: { label: 'Polar checkout and webhooks', settings: { payments: 'polar' } },
+  eslint: { label: 'ESLint and Prettier', settings: { lint: 'eslint' } },
+  oxlint: { label: 'Oxlint and Prettier', settings: { lint: 'oxlint' } },
+  husky: { label: 'Husky and lint-staged hooks', settings: { hooks: 'husky' } },
+  lefthook: { label: 'Lefthook hooks', settings: { hooks: 'lefthook' } },
+  'pre-commit': { label: 'pre-commit hooks', settings: { hooks: 'pre-commit' } },
+  mit: { label: 'MIT license', settings: { license: 'mit' } },
+  'apache-2.0': { label: 'Apache 2.0 license', settings: { license: 'apache-2.0' } },
+  isc: { label: 'ISC license', settings: { license: 'isc' } },
+  renovate: { label: 'Renovate updates', settings: { updates: 'renovate' } },
+  dependabot: { label: 'Dependabot updates', settings: { updates: 'dependabot' } },
+  ...Object.fromEntries(extraIds.map(id => [id, { label: extraLabels[id], extra: id }])),
   ci: { label: 'GitHub Actions CI', settings: { ci: true } },
   shadcn: { label: 'shadcn/ui', settings: { language: 'typescript', style: 'tailwind' } },
   'shadcn-base': { label: 'shadcn/ui with Base UI', settings: { language: 'typescript', style: 'tailwind', ui: 'shadcn-base' } },
@@ -57,12 +58,14 @@ export const additions = Object.keys(integrationOptions);
 function target(base, id) {
   if (id === 'catalog-upgrade') return resolvePlan({ ...base.stack, catalogVersion });
   if (!Object.hasOwn(integrationOptions, id)) throw Error('Choose an integration: ' + additions.join(', '));
-  const settings = { ...integrationOptions[id].settings };
+  const option = integrationOptions[id];
+  if (option.extra) return resolvePlan({ ...base.stack, extras: [...(base.extras ?? []), ...(base.extras?.includes(option.extra) ? [] : [option.extra])] });
+  const settings = { ...option.settings };
   if (id === 'shadcn') settings.ui = ['base-ui', 'shadcn-base'].includes(base.ui) ? 'shadcn-base' : 'shadcn-radix';
   if (id === 'session' && base.database === 'none') settings.database = 'sqlite';
   if (id === 'drizzle' && base.database === 'none') settings.database = 'postgres';
   if (id === 'sqlalchemy' && base.database === 'none') settings.database = 'sqlite';
-  for (const key of ['database', 'orm', 'auth', 'deploy', 'lint', 'testing']) {
+  for (const key of ['database', 'orm', 'auth', 'deploy', 'lint', 'testing', 'query', 'payments', 'hooks', 'license', 'updates']) {
     if (settings[key] && base[key] && base[key] !== 'none' && base[key] !== settings[key])
       throw Error('Cannot replace configured ' + key + ' (' + base[key] + ') with add.');
   }
@@ -79,22 +82,6 @@ export function availableAdditions(plan) {
       return [{ value: id, label: integrationOptions[id].label, hint: isDeepStrictEqual(plan.stack, next.stack) ? 'Configured' : 'Preview changes' }];
     } catch { return []; }
   });
-}
-
-function git(scratch, args, statuses) {
-  const r = spawnSync('git', args, { cwd: scratch, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-  if (!statuses.includes(r.status)) throw Error(r.error?.message || r.stderr.trim() || 'Overlapping edits. Reconcile this file and preview again.');
-  return r.stdout;
-}
-
-function filePatch(scratch, file, current, desired) {
-  const dir = mkdtempSync(join(scratch, 'patch-'));
-  for (const [side, body] of [['a', current], ['b', desired]]) {
-    const path = join(dir, side, file);
-    mkdirSync(dirname(path), { recursive: true });
-    if (body !== null) writeFileSync(path, body);
-  }
-  return git(dir, ['diff', '--no-index', '--no-prefix', '--no-color', '--no-ext-diff', '--no-textconv', '--', 'a', 'b'], [0, 1]);
 }
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -186,21 +173,6 @@ function propose(root, id, scratch, base, pending) {
     } catch (error) { conflicts.push({ file, reason: error.message }); }
   }
   return { changes, conflicts };
-}
-
-function replace(root, change) {
-  const { file, body, before } = change;
-  if (hash(inspect(root, file)) !== before) throw Error('Concurrent edit to ' + file + '. Run add again.');
-  const dest = join(root, file);
-  if (body === null) { unlinkSync(dest); return; }
-  mkdirSync(dirname(dest), { recursive: true });
-  const temp = join(dirname(dest), '.scaffold-kit-' + randomUUID());
-  try {
-    writeFileSync(temp, body, { flag: 'wx', mode: 0o600 });
-    chmodSync(temp, stat(dest)?.mode ?? (0o666 & ~process.umask()));
-    if (before === null) linkSync(temp, dest);
-    else renameSync(temp, dest);
-  } finally { rmSync(temp, { force: true }); }
 }
 
 // Reserve the journal name exclusively. An unrelated database at this path belongs to its owner.

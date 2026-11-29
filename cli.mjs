@@ -4,7 +4,7 @@ import { shellWord } from './src/recipe-command.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { catalogVersion, choices, managers, presets, resolvePlan } from './src/catalog.mjs';
 import { createDirectory, diagnose, differences, install, preflight, readConfig } from './src/disk.mjs';
 import { devCommand, installSteps } from './src/guide.mjs';
@@ -35,7 +35,14 @@ Release setup and reusable stacks
 
 Official starters
   native list                           List upstream generators
-  native plan|create <id> <new-dir>      Use the Next.js, Nuxt, Astro, NestJS or TanStack Start starter
+  native plan|create <id> <new-dir>      Next.js, Nuxt, Astro, TanStack Start, SvelteKit, React Router,
+                                        SolidStart, NestJS or Elysia through its official generator
+
+Custom packs
+  pack init <new-dir>                   Start a pack of your own files, scripts and dependencies
+  pack check <pack-dir>                 Validate a pack and list what it writes
+  add <pack-dir> [dir]                  Preview a pack on a project. Use --apply to write it.
+  create <dir> --pack <pack-dir>        Include one or more packs at creation
 
 Recipe options for create and plan
   --mode frontend|backend|fullstack     --frontend react|vue|svelte|preact|solid|vanilla|none
@@ -46,8 +53,13 @@ Recipe options for create and plan
   --architecture single|workspace|microfrontend   --structure feature|layered
   --database none|sqlite|postgres       --orm none|drizzle|sqlalchemy
   --style css|tailwind                  --sync none|yjs       --auth none|bearer|session
-  --deploy none|docker|netlify|render   --ci / --no-ci        --preset <name>
-  --lint none|biome|ruff     --testing none|vitest     --git (create only)
+  --deploy none|docker|netlify|render|vercel|cloudflare|fly|railway   --ci / --no-ci
+  --query none|tanstack-query           --payments none|stripe|polar          --preset <name>
+  --lint none|biome|eslint|oxlint|ruff  --testing none|vitest     --git (create only)
+  --hooks none|husky|lefthook|pre-commit                --license none|mit|apache-2.0|isc
+  --updates none|renovate|dependabot
+  --extras <list>  Comma-separated: turborepo, editorconfig, vscode, nvmrc, devcontainer,
+                   commitlint, coverage, mypy, community, codeowners, codeql, gitleaks
   --catalog-version <id>     Replay a supported revision
   --config <recipe.json>                --name <slug>        --json
   --wizard (interactive)                --yes (defaults)     --install (create only)
@@ -60,8 +72,9 @@ Examples
 
 Use arrows and Enter to choose, Left or Shift+Tab to go back, and Esc to cancel.
 Planning and file generation run offline. Installation and native generators fetch packages.`;
-const control = ['git', 'preset', 'config', 'json', 'yes', 'wizard', 'install'];
-const options = Object.fromEntries([...Object.keys(choices), 'name', 'preset', 'config', 'db', 'package-manager', 'catalog-version'].map(key => [key, { type: 'string' }]));
+const control = ['git', 'preset', 'config', 'json', 'yes', 'wizard', 'install', 'pack'];
+const options = Object.fromEntries([...Object.keys(choices), 'extras', 'name', 'preset', 'config', 'db', 'package-manager', 'catalog-version'].map(key => [key, { type: 'string' }]));
+options.pack = { type: 'string', multiple: true };
 for (const key of ['ci', 'json', 'yes', 'wizard', 'install', 'git']) options[key] = { type: 'boolean' };
 const pretty = value => JSON.stringify(value, null, 2);
 
@@ -87,6 +100,29 @@ async function main(args) {
   if (cmd === 'manage') {
     const { manageCommand } = await import('./src/manage.mjs');
     return manageCommand(rest);
+  }
+  if (cmd === 'pack') {
+    const { packCommand } = await import('./src/packs.mjs');
+    return packCommand(rest);
+  }
+  if (cmd === 'add' && rest[0] && !rest[0].startsWith('-')) {
+    const { isPackDirectory, packChange } = await import('./src/packs.mjs');
+    if (isPackDirectory(rest[0])) {
+      const { positionals, values: flags } = parseArgs({ args: rest, allowPositionals: true, options: { apply: { type: 'boolean' }, json: { type: 'boolean' } } });
+      if (positionals.length > 2) throw Error('Usage: scaffold-kit add <pack-dir> [project-dir] [--apply] [--json]');
+      const result = packChange(positionals[1] ?? '.', positionals[0], { apply: flags.apply });
+      if (flags.json) console.log(pretty(result));
+      else {
+        for (const change of result.changes) console.log(change.diff);
+        for (const conflict of result.conflicts) console.log('CONFLICT ' + conflict.file + ' — ' + conflict.reason);
+        console.log(!result.changes.length && !result.conflicts.length ? 'Pack ' + result.pack + ' ' + result.version + ' is already applied.'
+          : result.conflicts.length ? 'Resolve the conflicts above, then preview again.'
+            : result.applied ? 'Applied pack ' + result.pack + ' ' + result.version + '. Run your install command if package.json changed.' + (result.notes.length ? '\n' + result.notes.join('\n') : '')
+              : 'Preview only. Repeat with --apply to write ' + result.changes.length + ' file(s).');
+      }
+      if (result.conflicts.length) process.exitCode = 1;
+      return;
+    }
   }
   if (cmd === 'add' || cmd === 'upgrade') {
     const { addCommand } = await import('./src/add.mjs');
@@ -177,7 +213,7 @@ async function main(args) {
     project = prepare({ ...settings, ...explicit });
     if (configured || values.preset === 'personal') {
       const before = resolvePlan({ ...starter, ...base }).stack;
-      project.result.overrides = Object.entries(project.p.stack).filter(([key, value]) => key !== 'name' && before[key] !== value)
+      project.result.overrides = Object.entries(project.p.stack).filter(([key, value]) => key !== 'name' && !isDeepStrictEqual(before[key], value))
         .map(([field, to]) => ({ field, from: before[field] ?? null, to }));
       for (const field of Object.keys(before)) {
         if (!Object.hasOwn(project.p.stack, field)) project.result.overrides.push({ field, from: before[field], to: null });
@@ -185,6 +221,11 @@ async function main(args) {
     }
   }
   const { dir, p, files, result } = project;
+  if (values.pack?.length) {
+    const { overlayPacks } = await import('./src/packs.mjs');
+    overlayPacks(p, files, values.pack);
+    result.files = Object.keys(files).sort();
+  }
   if (cmd === 'plan') {
     console.log(values.json ? pretty(result) :
       [p.name + ' · ' + p.mode + ' · ' + p.architecture, pretty(p.stack), ...(result.overrides?.length ? ['Preset overrides', pretty(result.overrides)] : []), '', ...result.files, '', 'Install: ' + result.install.join(' then '), 'Start: ' + result.start].join('\n'));

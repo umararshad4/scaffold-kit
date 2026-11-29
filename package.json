@@ -1,6 +1,6 @@
 {
   "name": "@king4red/create-scaffold-kit",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Compose and verify frontend, backend, and full-stack starters locally.",
   "homepage": "https://scaffold-kit-docs.mumararshad4444.workers.dev/",
   "type": "module",
