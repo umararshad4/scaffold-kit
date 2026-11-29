@@ -2,6 +2,8 @@
 
 Create a web app, an API or a full-stack workspace. Pick frameworks, runtimes and libraries in the terminal, review the files, then generate a project you own.
 
+[Scaffold Kit documentation](https://scaffold-kit-docs.mumararshad4444.workers.dev/)
+
 ## Install and open the builder
 
 ```sh
